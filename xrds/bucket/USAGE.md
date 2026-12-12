@@ -6,6 +6,8 @@
 |-------|----------|---------|-------------|
 | `spec.name` | yes | | The bucket name (S3 bucket names are global). Lowercase, digits, `-`, 3–63 chars. Immutable. |
 | `spec.provider` | yes | | `aws`. Immutable. |
+| `spec.encryptionKeyRef.name` | no | — | A [KeyLookup](../keylookup/USAGE.md) in this namespace: its key fills `encryptionKey.<cloud>` (if both are set they must be the same key). Waits, keeping what exists, while the lookup isn't ready. |
+| `spec.encryptionKey.aws` | no | — | Customer-managed KMS key (key or alias ARN, same region as the bucket): default encryption becomes SSE-KMS with it. Usually locked by the platform's Guardrail; see [Baseline Guardrail](#baseline-guardrail). |
 | `spec.tags` | no | `{}` | Tags on the bucket. `managed-by`, `xr-namespace`, `xr-name` are set by the platform; setting them is rejected. |
 | `spec.deletionPolicy` | no | Guardrail default, else `Retain` | See [Deletion](#deletion). |
 | `spec.writeConnectionSecretToRef.name` | no | `bucket-<metadata.name>` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
@@ -193,6 +195,92 @@ spec:
     metricConfiguration:
     - name: whole-bucket
 ```
+
+### Baseline Guardrail
+
+Policy for Buckets comes from `Guardrail`s the platform team deploys, not from the XR. The
+suggested baseline, [examples/guardrail-baseline.yaml](examples/guardrail-baseline.yaml),
+is not installed by the chart; the platform team applies it (and edits it to taste):
+
+```yaml
+# Suggested baseline for Bucket. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: bucket-baseline
+spec:
+  target:
+    kind: Bucket
+  locked:
+    # customer-managed key: uncomment with your key (one region per Guardrail; scope it with namespaceSelector).
+    # Default encryption becomes SSE-KMS with it, and a bucket naming any other key is rejected.
+    # encryptionKey:
+    #   aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+    # Or, for every region at once: each bucket uses its namespace's KeyLookup named platform-key.
+    # encryptionKeyRef: { name: platform-key }
+    aws:
+      # ACLs off: the bucket owner owns every object
+      controlObjectOwnership: true
+      objectOwnership: BucketOwnerEnforced
+      # no public access
+      attachPublicPolicy: true
+      blockPublicAcls: true
+      blockPublicPolicy: true
+      ignorePublicAcls: true
+      restrictPublicBuckets: true
+      # HTTPS only, TLS 1.2+
+      attachDenyInsecureTransportPolicy: true
+      attachRequireLatestTlsPolicy: true
+  defaults:
+    aws:
+      versioning:
+        enabled: "true"
+      serverSideEncryptionConfiguration:
+        rule:
+          # AES256 unless a key is set (encryptionKey above, or by the team)
+          applyServerSideEncryptionByDefault:
+            sseAlgorithm: AES256
+          # S3 Bucket Keys: far fewer KMS calls (and cost) with SSE-KMS
+          bucketKeyEnabled: true
+  forbidden:
+    aws.acl: [public-read, public-read-write, authenticated-read]
+  deletionPolicy:
+    allowed: [Retain, Delete]
+    default: Retain
+  exceptions: []
+```
+
+With it in place, the [minimal](#minimal) and [full](#full) examples above work unchanged:
+locked fields you leave unset are filled in (public access blocked, `BucketOwnerEnforced`,
+HTTPS-only and TLS 1.2+ policies), and versioning and AES256 encryption are on unless you
+choose otherwise. Setting a locked field to another value, or a forbidden one, is rejected:
+
+```yaml
+spec:
+  aws:
+    region: us-east-1
+    acl: public-read        # forbidden
+```
+
+```
+$ kubectl get bucket assets -o jsonpath='{.status.message}'
+GuardrailViolation: spec.aws.acl value 'public-read' is forbidden by Guardrail bucket-baseline
+```
+
+**Customer-managed key.** Uncomment `encryptionKey` in the Guardrail and every bucket it
+covers uses that KMS key: default encryption becomes SSE-KMS with it (Bucket Keys on, from the
+default above). A bucket naming another key, or AES256, is rejected
+(`spec.…serverSideEncryptionConfiguration… is …, but spec.encryptionKey.aws is locked by Guardrail bucket-baseline`).
+Keys are regional (`encryptionKeyRef` to a per-namespace [KeyLookup](../keylookup/README.md) avoids that: lock `encryptionKeyRef.name` instead): a bucket in another region is rejected (`spec.encryptionKey.aws: the key is
+in us-east-1, this resource in us-west-2`), so keep one Guardrail per region, scoped with
+`namespaceSelector`. Apps writing to the bucket need `kms:GenerateDataKey` and readers
+`kms:Decrypt` on the key (IAM.md). To also refuse uploads that name another key, lock
+`aws.attachDenyIncorrectKmsKeySse: true` with `aws.allowedKmsKeyArn`; note that the module's
+policy then also refuses uploads that send no key header at all.
+
+`status.guardrails.applied` lists `bucket-baseline`. To allow a public website bucket, the
+platform team adds an exception (Guardrail USAGE.md), e.g. ignoring `aws.blockPublicAcls` and
+`aws.acl` for `^company-.*-site$`.
 
 ### In a Helm chart
 

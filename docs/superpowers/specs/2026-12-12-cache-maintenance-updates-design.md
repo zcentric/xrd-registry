@@ -23,7 +23,7 @@ window is one hour), and only once requirements are fetched:
 | AWS (replication group, or standalone cluster) | The function lists `DescribeUpdateActions` (service update `available`, action `not-applied`/`stopped`) for this group/cluster and calls `BatchApplyUpdateAction` for each. Also maps to `aws.autoMinorVersionUpgrade: true` (not memcached); a value the consumer set wins. |
 | GCP Redis Cluster, Valkey | `availableMaintenanceVersions` from the MR status; the newest goes into `forProvider.maintenanceVersion`, which GCP applies at once. |
 | GCP Redis | Same, but the MR doesn't report the available versions, so the function reads them from the Memorystore API (`instances.get`). |
-| GCP Memcached | Rejected (InvalidSpec): no self-service maintenance. |
+| GCP Memcached | Ignored: no self-service maintenance (Google applies its scheduled maintenance anyway). Rejecting it would make a Guardrail default reject every Memcached cache. |
 
 Once a GCP version is applied, it stays the desired version outside the window, so nothing
 reverts. A `gcp.valkey.maintenanceVersion` the consumer set wins and is left alone.

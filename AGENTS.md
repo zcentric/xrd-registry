@@ -135,6 +135,10 @@ its own field for it too. The XRD's `common.py` maps root → cloud
 Example: Cache (`python/registry/xrds/cache/common.py`); design in
 `docs/superpowers/specs/2026-12-12-cache-common-fields-design.md`.
 
+`spec.encryptionKey.<cloud>` (Bucket, Cache) is the customer-managed key root field: one key per cloud, which the
+platform locks in a Guardrail. `core/keys.key_for` validates its shape and that its region matches the resource
+(keys are regional); each XRD's `common.py` maps it to the cloud's key fields.
+
 ### Connection Secret
 
 Every resource XRD gives apps one Secret, `<kind>-<metadata.name>` (overridable with
@@ -296,6 +300,9 @@ Rules:
   Returning fewer desired resources would make Crossplane delete them.
 - First creation with the dependency not ready: the same path composes nothing.
 - Example: `NetworkLookup` (data source) and `Cache` (`networkRef`).
+- `KeyLookup` (customer-managed key) is consumed through `spec.encryptionKeyRef`, which the base resolves
+  for every XRD before the root-field mapping (`core/keys.resolve_ref`); design in
+  `docs/superpowers/specs/2026-12-12-encryption-keys-design.md`.
 
 ### Function cloud access
 

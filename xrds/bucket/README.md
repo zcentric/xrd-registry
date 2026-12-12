@@ -44,7 +44,9 @@ AGENTS.md). A suggested baseline is in
 default. In plain words it keeps the bucket private (all four public-access blocks on),
 turns ACLs off (`BucketOwnerEnforced`), denies plain-HTTP and pre-TLS-1.2 requests, rejects
 public canned ACLs, turns on versioning and AES256 encryption unless the team chooses
-otherwise, and allows `Retain` or `Delete` but not `Force`.
+otherwise (with S3 Bucket Keys on), and allows `Retain` or `Delete` but not `Force`. A
+commented-out `encryptionKey` lock switches every bucket to SSE-KMS with your
+customer-managed key (one region per Guardrail).
 
 ## Dependencies
 

@@ -203,3 +203,32 @@ def test_connection_secret_once_the_bucket_exists():
     assert {k: base64.b64decode(v).decode() for k, v in sec['data'].items()} == {
         'BUCKET_NAME': 'example-assets', 'BUCKET_REGION': 'us-east-1', 'BUCKET_ARN': 'arn:aws:s3:::example-assets',
         'BUCKET_URL': 's3://example-assets', 'BUCKET_ENDPOINT': 'example-assets.s3.us-east-1.amazonaws.com'}
+
+
+KEY = 'arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab'
+
+
+def test_encryption_key_makes_sse_kms():
+    rule = fp(render(xr(encryptionKey={'aws': KEY})), 'sse')['rule'][0]
+    assert rule['applyServerSideEncryptionByDefault'] == {'sseAlgorithm': 'aws:kms', 'kmsMasterKeyId': KEY}
+
+
+def test_encryption_key_locked_by_guardrail_replaces_default_aes256():
+    g = example('guardrail-baseline')
+    g['spec']['locked']['encryptionKey'] = {'aws': KEY}
+    out = render(xr(), cluster=CLUSTER + [g])
+    assert not fatal(out), fatal(out)
+    rule = fp(out, 'sse')['rule'][0]
+    assert rule['applyServerSideEncryptionByDefault'] == {'sseAlgorithm': 'aws:kms', 'kmsMasterKeyId': KEY}
+    assert rule['bucketKeyEnabled'] is True  # baseline default: fewer KMS calls
+
+    sse = {'serverSideEncryptionConfiguration': {'rule': {'applyServerSideEncryptionByDefault': {'sseAlgorithm': 'AES256'}}}}
+    msg = fatal(render(xr(sse), cluster=CLUSTER + [g]))
+    assert 'spec.encryptionKey.aws is locked by Guardrail bucket-baseline' in msg[0], msg
+    msg = fatal(render(xr(encryptionKey={'aws': KEY.replace('1234abcd', 'ffffffff')}), cluster=CLUSTER + [g]))
+    assert 'spec.encryptionKey.aws is locked' in msg[0], msg
+
+
+def test_encryption_key_in_another_region_rejected():
+    msg = fatal(render(xr({'region': 'us-west-2'}, encryptionKey={'aws': KEY})))
+    assert 'InvalidSpec' not in msg[0] and 'the key is in us-east-1, this resource in us-west-2' in msg[0], msg

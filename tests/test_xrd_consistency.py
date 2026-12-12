@@ -132,3 +132,12 @@ def _assert_scoped(xrd, policy):
         keys = [k for op in (st.get('Condition') or {}).values() for k in op]
         assert any(k.endswith('Tag/managed-by') for k in keys) or st['Sid'] in UNSCOPED, \
             f'{xrd.name}: statement {st["Sid"]} changes AWS without a managed-by condition'
+
+
+@pytest.mark.parametrize('xrd', [p for p in RESOURCE_XRDS if (p / 'examples' / 'guardrail-baseline.yaml').exists()],
+                         ids=lambda p: p.name)
+def test_usage_shows_the_baseline_guardrail(xrd):
+    """USAGE.md quotes examples/guardrail-baseline.yaml verbatim, so the docs can't drift from the file."""
+    baseline = (xrd / 'examples' / 'guardrail-baseline.yaml').read_text().rstrip('\n')
+    assert f'```yaml\n{baseline}\n```' in (xrd / 'USAGE.md').read_text(), \
+        f'{xrd.name}/USAGE.md: "Baseline Guardrail" must quote examples/guardrail-baseline.yaml verbatim'

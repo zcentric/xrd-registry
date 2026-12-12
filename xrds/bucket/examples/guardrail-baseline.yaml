@@ -7,6 +7,12 @@ spec:
   target:
     kind: Bucket
   locked:
+    # customer-managed key: uncomment with your key (one region per Guardrail; scope it with namespaceSelector).
+    # Default encryption becomes SSE-KMS with it, and a bucket naming any other key is rejected.
+    # encryptionKey:
+    #   aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+    # Or, for every region at once: each bucket uses its namespace's KeyLookup named platform-key.
+    # encryptionKeyRef: { name: platform-key }
     aws:
       # ACLs off: the bucket owner owns every object
       controlObjectOwnership: true
@@ -26,8 +32,11 @@ spec:
         enabled: "true"
       serverSideEncryptionConfiguration:
         rule:
+          # AES256 unless a key is set (encryptionKey above, or by the team)
           applyServerSideEncryptionByDefault:
             sseAlgorithm: AES256
+          # S3 Bucket Keys: far fewer KMS calls (and cost) with SSE-KMS
+          bucketKeyEnabled: true
   forbidden:
     aws.acl: [public-read, public-read-write, authenticated-read]
   deletionPolicy:

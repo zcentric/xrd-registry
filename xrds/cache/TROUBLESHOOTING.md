@@ -25,6 +25,9 @@ $K describe instances.redis.gcp.m.upbound.io <mr> -n <ns>  # GCP: also clusters.
 | `InvalidSpec: spec.engineVersion: GCP Memorystore for Redis Cluster has no version field` | `engineVersion` with `clusterMode` on GCP | leave `engineVersion` unset for GCP Redis Cluster |
 | `InvalidSpec: spec.engineVersion '<v>': expected "MAJOR.MINOR"` | the root version isn't `"7.2"`-shaped | use `"MAJOR.MINOR"`, or set the cloud's own version field |
 | `InvalidSpec: spec.transitEncryption: true is not supported … on GCP Memorystore for Memcached` | Memcached on GCP has no TLS; often the baseline Guardrail's lock | use another engine, or ask the platform team for an exception |
+| `InvalidSpec: spec.auth: set aws.authTokenSecretRef (an AUTH token) or aws.userGroupIds (RBAC users)` | `auth: true` (often the baseline Guardrail's lock) on AWS without a token or user groups | create a Secret with the token and set `aws.authTokenSecretRef`, or set `aws.userGroupIds` |
+| `InvalidSpec: spec.auth: false, but aws.authTokenSecretRef / aws.userGroupIds turn AUTH on` | the two contradict | drop `auth: false`, or the token / user groups |
+| `spec.aws.numCacheClusters is 1, but spec.highAvailability is locked by Guardrail …` | HA needs a replica | remove `aws.numCacheClusters` (HA adds one replica) or raise it |
 | `InvalidSpec: spec.replicas: memcached has no replicas …` | replicas with memcached | size with `aws.numCacheNodes` / `gcp.memcache.nodeCount` |
 | `InvalidSpec: spec.highAvailability / aws.multiAzEnabled needs at least one replica` | Multi-AZ on AWS with one node | set `replicas: 1` or more |
 | `InvalidSpec: spec.parameters needs spec.engineVersion …` | AWS needs a version to pick the parameter group family | set `engineVersion` or `aws.parameterGroupFamily` |
@@ -53,9 +56,6 @@ $K describe instances.redis.gcp.m.upbound.io <mr> -n <ns>  # GCP: also clusters.
 | `some updates were not applied: <update>: <reason>` | AWS refused one (e.g. the cache is modifying) | it is retried on the next reconcile in the window |
 | `reading maintenance versions failed: …` | GCP Redis: the function can't read the instance | grant `redis.instances.get` to the function |
 | no `status.maintenance` at all | outside the window so far, `applyUpdatesInMaintenanceWindow` unset, or the cache isn't created yet | wait for the window |
-
-`spec.applyUpdatesInMaintenanceWindow: there are no self-service maintenance versions on GCP
-Memorystore for Memcached` (InvalidSpec): drop the field for Memcached.
 
 ## Deletion didn't delete
 

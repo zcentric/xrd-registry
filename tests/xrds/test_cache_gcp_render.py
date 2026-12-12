@@ -130,7 +130,7 @@ def test_baseline_guardrail_binds_gcp():
     bad = fatal(render(xr({'redisCluster': {'transitEncryptionMode': 'TRANSIT_ENCRYPTION_MODE_DISABLED'}}, clusterMode=True),
                        cluster=CLUSTER + [g]))
     assert 'spec.gcp.redisCluster.transitEncryptionMode' in bad[0] and 'spec.transitEncryption is locked' in bad[0]
-    assert 'not supported' in fatal(render(xr({}, engine='memcached'), cluster=CLUSTER + [g]))[0]  # no TLS on memcache
+    assert 'not supported' in fatal(render(xr({}, engine='memcached'), cluster=CLUSTER + [g]))[0]  # no TLS / AUTH on memcache
 
 
 def secret(out):
@@ -209,3 +209,57 @@ def test_status_endpoints():
     st = run(example('gcp-minimal'), CACHE, observed=observed, cluster=CLUSTER)['xr']['status']
     assert st['endpoint'] == {'address': '10.0.0.3', 'port': 6379}
     assert st['readerEndpoint']['address'] == '10.0.0.4' and st['gcp']['host'] == '10.0.0.3'
+
+
+@pytest.mark.parametrize('engine,cluster_mode,field,on,off', [
+    ('redis', None, 'authEnabled', True, False),
+    ('redis', True, 'authorizationMode', 'AUTH_MODE_IAM_AUTH', 'AUTH_MODE_DISABLED'),
+    ('valkey', None, 'authorizationMode', 'IAM_AUTH', 'AUTH_DISABLED')])
+def test_auth_maps_per_product(engine, cluster_mode, field, on, off):
+    spec = {'engine': engine} | ({'clusterMode': cluster_mode} if cluster_mode else {})
+    assert only(render(xr({}, auth=True, **spec)))['spec']['forProvider'][field] == on
+    assert only(render(xr({}, auth=False, **spec)))['spec']['forProvider'][field] == off
+
+
+def test_high_availability_adds_one_replica_on_cluster_products():
+    assert only(render(xr({}, engine='valkey', highAvailability=True)))['spec']['forProvider']['replicaCount'] == 1
+    fp = only(render(xr({}, engine='valkey', highAvailability=True, replicas=2)))['spec']['forProvider']
+    assert fp['replicaCount'] == 2 and fp['zoneDistributionConfig']['mode'] == 'MULTI_ZONE'
+
+
+def test_baseline_guardrail_on_gcp():
+    g = example('guardrail-baseline')
+    fp = only(render(xr({}), cluster=CLUSTER + [g]))['spec']['forProvider']  # GCP Redis
+    assert fp['authEnabled'] is True and fp['tier'] == 'STANDARD_HA'
+    assert fp['transitEncryptionMode'] == 'SERVER_AUTHENTICATION'
+    assert fp['persistenceConfig'] == {'persistenceMode': 'RDB', 'rdbSnapshotPeriod': 'TWELVE_HOURS'}
+    assert fp['maintenancePolicy']['weeklyMaintenanceWindow'][0]['day'] == 'SUNDAY'
+    fp = only(render(xr({}, engine='valkey'), cluster=CLUSTER + [g]))['spec']['forProvider']
+    assert fp['authorizationMode'] == 'IAM_AUTH' and fp['replicaCount'] == 1 and 'persistenceConfig' not in fp
+    msgs = fatal(render(xr({}, engine='memcached'), cluster=CLUSTER + [g]))
+    assert msgs and 'memcached' in msgs[0].lower(), msgs
+
+
+def test_baseline_exception_allows_memcached():
+    g = example('guardrail-baseline')
+    g['spec']['exceptions'] = [{'name': 'legacy-memcached', 'match': {'name': '^example-sessions$'},
+                                'ignore': ['transitEncryption', 'auth'], 'reason': 'test'}]
+    assert fatal(render(xr({}, engine='memcached'), cluster=CLUSTER + [g]))  # excepted locks still default to true
+    out = render(xr({}, engine='memcached', transitEncryption=False, auth=False), cluster=CLUSTER + [g])
+    assert not fatal(out), fatal(out)
+    assert only(out)['kind'] == 'Instance' and out['xr']['status']['guardrails']['exceptions']
+
+
+GKEY = 'projects/p/locations/us-central1/keyRings/platform/cryptoKeys/data'
+
+
+@pytest.mark.parametrize('spec,field', [({}, 'customerManagedKey'), ({'clusterMode': True}, 'kmsKey'),
+                                        ({'engine': 'valkey'}, 'kmsKey')])
+def test_encryption_key_per_product(spec, field):
+    fp = only(render(xr({}, encryptionKey={'gcp': GKEY, 'aws': 'arn:aws:kms:us-east-1:111122223333:key/x'}, **spec)))
+    assert fp['spec']['forProvider'][field] == GKEY
+
+
+def test_encryption_key_rejected_on_memcached_and_other_regions():
+    assert 'customer-managed keys are not supported' in fatal(render(xr({}, engine='memcached', encryptionKey={'gcp': GKEY})))[0]
+    assert 'the key is in us-central1' in fatal(render(xr({}, region='europe-west1', encryptionKey={'gcp': GKEY})))[0]

@@ -1,0 +1,12 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: KeyLookup
+metadata:
+  name: platform-key
+  namespace: default
+spec:
+  provider: gcp
+  gcp:
+    location: us-central1
+    keyRing: platform
+    name: data
+    # project: my-project               # default: the registry setting gcpProject

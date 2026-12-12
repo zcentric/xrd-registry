@@ -47,6 +47,14 @@ another policy uses tag conditions on that bucket.
   every action, resource and condition key against AWS's IAM reference
   (`hack/iamcheck.py`). e2e checks that buckets carry the tag and have ABAC on.
 
+## Customer-managed key (`spec.encryptionKey.aws`)
+
+The provider sets the bucket's default encryption; S3 doesn't check the key then, so the
+provider needs no KMS permissions. Every principal that writes objects needs
+`kms:GenerateDataKey` on the key, and every reader `kms:Decrypt`: grant them in the key policy
+(or the apps' roles), scoped to that key. With Bucket Keys on (the baseline's default), S3 calls
+KMS far less often, which keeps the key's request quota and cost down.
+
 ## Function permissions
 
 None. Bucket is not a data source.

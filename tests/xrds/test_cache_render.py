@@ -167,15 +167,36 @@ def test_deletion_policies():
     assert force['resources']['replication-group']['spec']['managementPolicies'] == ['*']
 
 
+TOKEN = {'authTokenSecretRef': {'name': 'tok', 'key': 'token'}}
+TOKEN_SECRET = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {'name': 'tok', 'namespace': 'default'},
+                'data': {'token': 'czNjcmV0'}}
+
+
 def test_baseline_guardrail():
     g = example('guardrail-baseline')
-    out = render(xr(), cluster=CLUSTER + [g])
+    cluster = CLUSTER + [g, TOKEN_SECRET]
+    out = render(xr(TOKEN), cluster=cluster)
     assert not fatal(out), fatal(out)
     rg = fp(out, 'replication-group')
+    assert rg['transitEncryptionEnabled'] is True and rg['atRestEncryptionEnabled'] == 'true'
+    assert rg['multiAzEnabled'] is True and rg['automaticFailoverEnabled'] is True and rg['numCacheClusters'] == 2
     assert rg['autoMinorVersionUpgrade'] == 'true' and rg['snapshotRetentionLimit'] == 7
-    assert fatal(run(xr({'transitEncryptionEnabled': False}), CACHE, cluster=CLUSTER + [g]))
-    assert fatal(run(xr({'transitEncryptionMode': 'preferred'}), CACHE, cluster=CLUSTER + [g]))
-    assert fatal(run(xr(deletionPolicy='Force'), CACHE, cluster=CLUSTER + [g]))
+    assert rg['maintenanceWindow'] == 'sun:06:00-sun:07:00'
+    assert out['xr']['status']['guardrails']['applied'] == ['cache-baseline']
+
+    def rejected(x, *words):
+        msgs = fatal(run(x, CACHE, cluster=cluster))
+        assert msgs and all(w in msgs[0] for w in words), msgs
+
+    rejected(xr(), 'spec.auth', 'authTokenSecretRef')                          # auth locked: no token
+    rejected(xr(TOKEN, auth=False), 'spec.auth', 'cache-baseline')
+    rejected(xr(TOKEN, highAvailability=False), 'spec.highAvailability')
+    rejected(xr({**TOKEN, 'numCacheClusters': 1}), 'spec.highAvailability is locked')  # HA needs a replica
+    rejected(xr({**TOKEN, 'transitEncryptionEnabled': False}), 'transitEncryption')
+    rejected(xr({**TOKEN, 'transitEncryptionMode': 'preferred'}), 'aws.transitEncryptionMode')
+    rejected(xr(TOKEN, engineVersion='5.0'), 'spec.engineVersion')
+    rejected(xr(TOKEN, deletionPolicy='Force'), 'deletionPolicy')
+    rejected(xr(engine='memcached'), 'spec.auth', 'memcached')
 
 
 def test_org_tags_win_and_reserved_rejected():
@@ -220,13 +241,25 @@ def test_aws_field_wins_over_root():
     assert rg['engineVersion'] == '7.1' and rg['region'] == 'eu-west-1'
 
 
-def test_high_availability_needs_a_replica():
-    assert 'needs at least one replica' in fatal(run(xr(highAvailability=True), CACHE, cluster=CLUSTER))[0]
+def test_high_availability_adds_one_replica_unless_set():
+    assert fp(render(xr(highAvailability=True)), 'replication-group')['numCacheClusters'] == 2
+    assert fp(render(xr(highAvailability=True, replicas=2)), 'replication-group')['numCacheClusters'] == 3
+    assert fp(render(xr(highAvailability=True, clusterMode=True)), 'replication-group')['replicasPerNodeGroup'] == 1
+    msg = fatal(run(xr({'numCacheClusters': 1}, highAvailability=True), CACHE, cluster=CLUSTER))
+    assert 'needs at least one replica' in msg[0], msg
+
+
+def test_auth_on_aws():
+    rg = fp(render(xr(TOKEN, auth=True), cluster=CLUSTER + [TOKEN_SECRET]), 'replication-group')
+    assert rg['authTokenSecretRef'] == {'name': 'tok', 'key': 'token'}
+    assert fp(render(xr({'userGroupIds': ['ug-1']}, auth=True)), 'replication-group')['userGroupIds'] == ['ug-1']
+    assert 'spec.auth: set aws.authTokenSecretRef' in fatal(run(xr(auth=True), CACHE, cluster=CLUSTER))[0]
+    assert 'spec.auth: false' in fatal(run(xr(TOKEN, auth=False), CACHE, cluster=CLUSTER + [TOKEN_SECRET]))[0]
 
 
 def test_root_transit_lock_binds_aws_field():
     g = example('guardrail-baseline')
-    bad = fatal(run(xr({'transitEncryptionEnabled': False}), CACHE, cluster=CLUSTER + [g]))
+    bad = fatal(run(xr({**TOKEN, 'transitEncryptionEnabled': False}), CACHE, cluster=CLUSTER + [g, TOKEN_SECRET]))
     assert 'spec.aws.transitEncryptionEnabled is False, but spec.transitEncryption is locked by Guardrail cache-baseline' in bad[0]
     assert fatal(run(xr(transitEncryption=False), CACHE, cluster=CLUSTER + [g]))
 
@@ -248,3 +281,17 @@ def test_connection_secret_with_copied_auth_token():
                     'CACHE_REGION': 'us-east-1', 'CACHE_TLS': 'true', 'CACHE_AUTH_TOKEN': 's3cret',
                     'CACHE_URL': 'rediss://:s3cret@replication-group.cache:6379'}
     assert 's3cret' not in str(out['xr'])
+
+
+KEY = 'arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab'
+
+
+def test_encryption_key_on_aws():
+    rg = fp(render(xr(encryptionKey={'aws': KEY, 'gcp': 'projects/p/locations/us-central1/keyRings/r/cryptoKeys/k'})),
+            'replication-group')
+    assert rg['kmsKeyId'] == KEY and rg['atRestEncryptionEnabled'] == 'true'
+    assert 'spec.encryptionKey.aws: use the key ARN' in fatal(run(
+        xr(encryptionKey={'aws': 'arn:aws:kms:us-east-1:111122223333:alias/x'}), CACHE, cluster=CLUSTER))[0]
+    assert 'memcached has no at-rest encryption' in fatal(run(
+        xr(engine='memcached', encryptionKey={'aws': KEY}), CACHE, cluster=CLUSTER))[0]
+    assert 'this resource in eu-west-1' in fatal(run(xr(region='eu-west-1', encryptionKey={'aws': KEY}), CACHE, cluster=CLUSTER))[0]

@@ -153,6 +153,7 @@ def test_gcp_redis_reads_versions_from_api(clock, monkeypatch):
     assert calls == [('proj-1', 'us-central1', 'example-sessions')]
 
 
-def test_gcp_memcached_rejected():
+def test_gcp_memcached_ignores_it(clock):
+    clock(INSIDE)  # a Guardrail default must not reject Memcached: nothing to apply, nothing called
     out = g.render(gcp_xr({}, engine='memcached'))
-    assert any('spec.applyUpdatesInMaintenanceWindow' in m for m in fatal(out)), fatal(out)
+    assert not fatal(out) and 'maintenanceVersion' not in g.only(out)['spec']['forProvider']

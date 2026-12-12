@@ -54,7 +54,9 @@ def run(xr: dict, composite: str, observed: dict | None = None, cluster: list | 
         req = json_format.ParseDict(request, fnv1.RunFunctionRequest())
         resp = json_format.MessageToDict(asyncio.run(runner.RunFunction(req)))
         wanted = (resp.get('requirements') or {}).get('resources') or {}
-        if wanted == asked:
+        # Crossplane stops at a fatal result. A fatal response asks for no requirements, so without this the loop
+        # would re-run without them and end on a pass that never got to the failing code, hiding the error.
+        if wanted == asked or any(r.get('severity') == 'SEVERITY_FATAL' for r in resp.get('results') or []):
             break
         asked = wanted
         request['requiredResources'] = {

@@ -5,7 +5,7 @@ import os
 
 from crossplane.pythonic import BaseComposite
 
-from . import API_VERSION, common, compat  # noqa: F401  (compat patches function-pythonic on import)
+from . import API_VERSION, common, compat, keys  # noqa: F401  (compat patches function-pythonic on import)
 from .deletion import management_policies
 from .guardrails import evaluate
 from .tags import merge, org_tags, reserved_used
@@ -55,10 +55,11 @@ class RegistryComposite(BaseComposite):
         self.tags = merge(spec.get('tags'), org_tags(self.xr_namespace, self.xr_name))
 
         try:
-            if self.COMMON:
-                if bad := common.apply(self.COMMON.entries(self.effective), provider, spec, self.cloud_spec, ev.locks):
-                    return self._reject('GuardrailViolation', '; '.join(bad))
-            self.CLOUDS[provider].compose(self)
+            if keys.resolve_ref(self, provider):  # False: the KeyLookup isn't ready, wait (below)
+                if self.COMMON:
+                    if bad := common.apply(self.COMMON.entries(self.effective), provider, spec, self.cloud_spec, ev.locks):
+                        return self._reject('GuardrailViolation', '; '.join(bad))
+                self.CLOUDS[provider].compose(self)
         except ValueError as e:  # cloud code rejects spec combinations the schema cannot express
             return self._reject('InvalidSpec', str(e))
 
@@ -153,6 +154,11 @@ class RegistryComposite(BaseComposite):
         return (plain(cm[0].data) or {}).get(key) if len(cm) else None
 
     def _reject(self, reason: str, message: str):
+        if self.requirements_pending:
+            # Guardrails/settings/dependencies not supplied yet: the verdict could be wrong (a setting reads as unset,
+            # no Guardrail applies). Crossplane stops at a fatal result and would never send them, so don't fail this
+            # pass; it calls again with them and the spec is judged then.
+            return
         # Fatal: Crossplane applies nothing from this run, existing composed resources stay untouched.
         self.results.fatal(reason, message)
         self.status.message = f'{reason}: {message}'

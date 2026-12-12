@@ -85,8 +85,8 @@ def _redis_versions(project: str, region: str, name: str) -> list[str]:
 
 def gcp(c, product: str, s: dict, r, project: str | None, region: str | None):
     """Set forProvider.maintenanceVersion to the newest available version (GCP applies it at once)."""
-    if not c.effective.get('applyUpdatesInMaintenanceWindow'):
-        return
+    if not c.effective.get('applyUpdatesInMaintenanceWindow') or product == 'memcache':
+        return  # Memcached has no self-service versions; Google applies its scheduled maintenance anyway
     if s.get('maintenanceVersion'):
         return _publish(c)  # the consumer picked a version: leave it alone
     ap = plain(r.observed.status.atProvider) or {}

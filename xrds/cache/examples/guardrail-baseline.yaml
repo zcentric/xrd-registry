@@ -1,4 +1,8 @@
 # Suggested baseline for Cache. A starting point for the platform team; not installed by the chart.
+# Root-field locks bind every cloud: a lock on transitEncryption also rejects aws.transitEncryptionEnabled: false
+# and gcp.<product>.transitEncryptionMode: ...DISABLED. GCP Memcached has neither TLS nor AUTH, so this baseline
+# rejects it. To allow one, add an exception that ignores transitEncryption and auth, and have that cache set
+# transitEncryption: false and auth: false (under an exception a lock still applies as a default).
 apiVersion: platform.zcentric.com/v1alpha1
 kind: Guardrail
 metadata:
@@ -7,21 +11,40 @@ spec:
   target:
     kind: Cache
   locked:
-    # TLS in transit on every cloud. Binds the cloud fields it maps to (aws.transitEncryptionEnabled,
-    # gcp.<product>.transitEncryptionMode). GCP Memcached has no TLS, so this rejects it: add an exception to allow it.
+    # TLS in transit on every cloud
     transitEncryption: true
+    # clients authenticate: AWS needs aws.authTokenSecretRef or aws.userGroupIds; GCP Redis AUTH, Redis Cluster / Valkey IAM
+    auth: true
+    # survive losing a zone: multi-AZ + automatic failover (AWS), STANDARD_HA / MULTI_ZONE (GCP); one replica by default
+    highAvailability: true
+    # customer-managed keys for data at rest: uncomment with your keys (one region per Guardrail; scope it with
+    # namespaceSelector). Each cache uses its own cloud's entry; GCP Memcached is rejected (no CMEK).
+    # encryptionKey:
+    #   aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+    #   gcp: projects/my-project/locations/us-central1/keyRings/platform/cryptoKeys/cache
+    # Or, for every region at once: each cache uses its namespace's KeyLookup named platform-key.
+    # encryptionKeyRef: { name: platform-key }
     aws:
       # encrypted at rest, always (GCP always encrypts at rest)
       atRestEncryptionEnabled: true
       # the cache gets its own security group (rules are explicit in the XR)
       createSecurityGroup: true
   defaults:
+    # patches: a weekly window, and pending updates applied in it (AWS service updates, GCP maintenance versions)
+    maintenanceWindow: { day: sunday, startTime: "06:00" }
+    applyUpdatesInMaintenanceWindow: true
     aws:
-      autoMinorVersionUpgrade: true
+      # a week of daily snapshots (AWS Redis / Valkey)
       snapshotRetentionLimit: 7
+    gcp:
+      redis:
+        # GCP Redis: RDB snapshots every 12 hours (Standard tier)
+        persistenceConfig: { persistenceMode: RDB, rdbSnapshotPeriod: TWELVE_HOURS }
   forbidden:
     # "preferred" accepts plaintext connections while migrating to TLS
     aws.transitEncryptionMode: [preferred]
+    # end-of-life engine versions (root field; a version set only in aws.engineVersion is not checked)
+    engineVersion: ["2.8", "3.2", "4.0", "5.0"]
   deletionPolicy:
     allowed: [Retain, Delete]
     default: Retain

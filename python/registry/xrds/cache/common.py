@@ -5,6 +5,8 @@ where a cloud field the consumer set wins. Root values a product cannot honour r
 """
 import re
 
+from registry.core.keys import key_for
+
 DAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
 
 
@@ -87,6 +89,23 @@ def _aws(eff: dict) -> list[tuple]:
     if 'highAvailability' in eff:
         put('multiAzEnabled', eff['highAvailability'], 'highAvailability')
         put('automaticFailoverEnabled', eff['highAvailability'], 'highAvailability')
+        if eff['highAvailability'] and 'replicas' not in eff and not memcached:  # failover needs a replica: one by default
+            put('replicasPerNodeGroup' if cluster else 'numCacheClusters', 1 if cluster else 2, 'highAvailability')
+    key = key_for(eff, 'aws', eff.get('region') or (eff.get('aws') or {}).get('region'), aliases=False)
+    if key:
+        if memcached:
+            raise ValueError('spec.encryptionKey.aws: memcached has no at-rest encryption on ElastiCache')
+        put('atRestEncryptionEnabled', True, 'encryptionKey.aws')
+        put('kmsKeyArn', key, 'encryptionKey.aws')
+    if 'auth' in eff:
+        own = eff.get('aws') or {}
+        on = bool(own.get('authTokenSecretRef') or own.get('userGroupIds'))
+        if eff['auth'] and memcached:
+            raise ValueError('spec.auth: memcached has no AUTH on ElastiCache')
+        if eff['auth'] and not on:
+            raise ValueError('spec.auth: set aws.authTokenSecretRef (an AUTH token) or aws.userGroupIds (RBAC users)')
+        if not eff['auth'] and on:
+            raise ValueError('spec.auth: false, but aws.authTokenSecretRef / aws.userGroupIds turn AUTH on')
     if 'replicas' in eff:
         if memcached:
             raise ValueError('spec.replicas: memcached has no replicas (size it with aws.numCacheNodes)')
@@ -134,8 +153,6 @@ def _gcp(eff: dict) -> list[tuple]:
     def reject(root, why):
         raise ValueError(f'spec.{root}: {why} on GCP {NAMES[p]}')
 
-    if eff.get('applyUpdatesInMaintenanceWindow') and p == 'memcache':
-        reject('applyUpdatesInMaintenanceWindow', 'there are no self-service maintenance versions')
     if 'region' in eff:
         put('location' if p == 'valkey' else 'region', eff['region'], 'region')
     if 'engineVersion' in eff:
@@ -158,6 +175,21 @@ def _gcp(eff: dict) -> list[tuple]:
             put('tier', 'STANDARD_HA' if ha else 'BASIC', 'highAvailability')
         else:
             put('zoneDistributionConfigMode', 'MULTI_ZONE' if ha else 'SINGLE_ZONE', 'highAvailability')
+            if ha and replicas is None:  # a zone failure needs a replica to fail over to: one by default
+                put('replicaCount', 1, 'highAvailability')
+    key = key_for(eff, 'gcp', eff.get('region'))
+    if key:
+        if p == 'memcache':
+            reject('encryptionKey.gcp', 'customer-managed keys are not supported')
+        put('customerManagedKey' if p == 'redis' else 'kmsKey', key, 'encryptionKey.gcp')
+    if 'auth' in eff:
+        if p == 'memcache':
+            if eff['auth']:
+                reject('auth', 'true is not supported (no AUTH; set by you or locked by a Guardrail)')
+        else:
+            put(*{'redis': ('authEnabled', eff['auth']),
+                  'redisCluster': ('authorizationMode', 'AUTH_MODE_IAM_AUTH' if eff['auth'] else 'AUTH_MODE_DISABLED'),
+                  'valkey': ('authorizationMode', 'IAM_AUTH' if eff['auth'] else 'AUTH_DISABLED')}[p], 'auth')
     if replicas is not None:
         put('replicaCount', replicas, 'replicas')
         if p == 'redis' and replicas > 0:

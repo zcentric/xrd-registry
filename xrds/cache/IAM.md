@@ -40,7 +40,7 @@ The auth token is read from a Kubernetes Secret by the provider, not from AWS.
   - tag resources owned elsewhere `managed-by=<owner>`, which `NoClaimingOthers` protects;
   - add an SCP that denies `elasticache:AddTagsToResource` and `logs:TagResource` with
     `aws:RequestTag/managed-by` to everyone but the provider role.
-- `kmsKeyArn`: the key policy must allow the provider role `kms:CreateGrant` and
+- `kmsKeyArn` (or `spec.encryptionKey.aws`): the key policy must allow the provider role `kms:CreateGrant` and
   `kms:DescribeKey`. Grant those in the key policy, scoped to that key.
 - Not checked against real AWS: aws-emulator does not evaluate IAM. `make iam-check` checks
   every action, resource and condition key against AWS's IAM reference

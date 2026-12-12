@@ -1,0 +1,90 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: keylookups.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Namespaced
+  names:
+    kind: KeyLookup
+    plural: keylookups
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - { name: PROVIDER, type: string, jsonPath: .spec.provider }
+    - { name: FOUND, type: boolean, jsonPath: .status.found }
+    - { name: MESSAGE, type: string, jsonPath: .status.message }
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required: [provider]
+            x-kubernetes-validations:
+            - rule: "self.provider != 'aws' || has(self.aws)"
+              message: "spec.aws is required when provider is aws"
+            - rule: "self.provider != 'gcp' || has(self.gcp)"
+              message: "spec.gcp is required when provider is gcp"
+            properties:
+              provider:
+                type: string
+                description: Cloud to look in.
+                enum: [aws, gcp]
+              aws:
+                type: object
+                required: [region]
+                description: One customer-managed KMS key. Set alias, keyId and/or tags; every one set must match the same key.
+                x-kubernetes-validations:
+                - rule: "has(self.alias) || has(self.keyId) || (has(self.tags) && size(self.tags) > 0)"
+                  message: "set alias, keyId or tags"
+                properties:
+                  region:
+                    type: string
+                    description: KMS keys are regional; the key's region must match the resources that use it.
+                  alias:
+                    type: string
+                    description: Alias name, e.g. alias/platform-data (the alias/ prefix may be left out).
+                  keyId:
+                    type: string
+                    description: Key id or key ARN.
+                  tags:
+                    type: object
+                    description: "Tags the key must carry (all of them), e.g. {purpose: data}. Exactly one key must match."
+                    additionalProperties: { type: string }
+              gcp:
+                type: object
+                required: [location, keyRing, name]
+                description: One Cloud KMS crypto key, by its path (keys carry no filterable labels in one call).
+                properties:
+                  location:
+                    type: string
+                    description: Key ring location, e.g. us-central1. Keys are regional; it must match the resources that use it.
+                  keyRing:
+                    type: string
+                  name:
+                    type: string
+                    description: Crypto key name.
+                  project:
+                    type: string
+                    description: "Project the key ring lives in. Default: the registry setting gcpProject."
+          status:
+            type: object
+            properties:
+              message: { type: string }
+              found: { type: boolean, description: Exactly one usable key matched at lastChecked. }
+              lastChecked: { type: string, description: "RFC 3339 time of the last successful query." }
+              query: { type: string, description: The spec the published result was looked up with. }
+              aws:
+                type: object
+                description: keyArn, keyId, aliasName, aliasArn, keyState, multiRegion, region.
+                x-kubernetes-preserve-unknown-fields: true
+              gcp:
+                type: object
+                description: keyName (full resource name), keyRing, location, projectId, primaryVersionState, protectionLevel.
+                x-kubernetes-preserve-unknown-fields: true
+              guardrails:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true

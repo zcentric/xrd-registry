@@ -24,6 +24,9 @@ Not available (locked by guardrails or unsupported): <list from reference.yaml w
 ### Full
 <examples/full.yaml>
 
+### Baseline Guardrail
+<examples/guardrail-baseline.yaml, verbatim; an XR that passes it; one it rejects, with the status message>
+
 ### In a Helm chart
 
 ```yaml

@@ -8,6 +8,8 @@ xrds:
     enabled: true
   networklookup:
     enabled: true
+  keylookup:
+    enabled: true
 
 # Read by compositions through the xrd-registry-settings ConfigMap.
 aws:

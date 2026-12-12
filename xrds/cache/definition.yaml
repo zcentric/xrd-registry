@@ -81,6 +81,26 @@ spec:
                 x-kubernetes-validations:
                 - rule: self == oldSelf
                   message: provider is immutable
+              encryptionKeyRef:
+                type: object
+                required: [name]
+                description: A KeyLookup in this namespace whose key fills encryptionKey.<cloud> (when set, the two must be the same
+                  key). The XR waits, keeping what exists, while the lookup isn't ready.
+                properties:
+                  name:
+                    type: string
+              encryptionKey:
+                type: object
+                description: Customer-managed key for data at rest, per cloud (the XR uses its own cloud's entry), usually locked by a
+                  platform Guardrail. Keys are regional; a key in another region is rejected. Not on Memcached.
+                properties:
+                  aws:
+                    type: string
+                    description: 'KMS key ARN (arn:aws:kms:<region>:<account>:key/<id>): aws.atRestEncryptionEnabled + aws.kmsKeyArn.'
+                  gcp:
+                    type: string
+                    description: 'Cloud KMS key (projects/<p>/locations/<region>/keyRings/<ring>/cryptoKeys/<key>): gcp.redis.customerManagedKey,
+                      gcp.redisCluster.kmsKey, gcp.valkey.kmsKey.'
               tags:
                 type: object
                 description: Tags (AWS) / labels (GCP). managed-by, xr-namespace and xr-name are set by the platform.
@@ -130,8 +150,14 @@ spec:
                   Unset: each module''s default (on for AWS and GCP Redis, off for GCP Redis Cluster / Valkey).'
               highAvailability:
                 type: boolean
-                description: Survive losing a zone. AWS multiAzEnabled + automaticFailoverEnabled (needs replicas >= 1); GCP Redis tier
-                  STANDARD_HA/BASIC; GCP Redis Cluster / Valkey zoneDistributionConfigMode MULTI_ZONE/SINGLE_ZONE; ignored on Memcached.
+                description: Survive losing a zone. AWS multiAzEnabled + automaticFailoverEnabled, one replica unless replicas is set;
+                  GCP Redis tier STANDARD_HA/BASIC; GCP Redis Cluster / Valkey zoneDistributionConfigMode MULTI_ZONE/SINGLE_ZONE, one
+                  replica unless replicas is set; ignored on Memcached.
+              auth:
+                type: boolean
+                description: 'Clients must authenticate. AWS: needs aws.authTokenSecretRef (AUTH token) or aws.userGroupIds (RBAC); false
+                  rejects them. GCP Redis authEnabled (a generated AUTH string, in the connection Secret); Redis Cluster / Valkey IAM
+                  auth. true is rejected on Memcached.'
               replicas:
                 type: integer
                 minimum: 0
@@ -158,7 +184,7 @@ spec:
                 type: boolean
                 description: 'Apply pending updates while maintenanceWindow is open (needs maintenanceWindow). AWS: every available
                   ElastiCache service update for this cache (BatchApplyUpdateAction), and aws.autoMinorVersionUpgrade true. GCP
-                  Redis, Redis Cluster, Valkey: the newest available maintenance version. Not on GCP Memcached. Unset: false.'
+                  Redis, Redis Cluster, Valkey: the newest available maintenance version. Ignored on GCP Memcached. Unset: false.'
               maintenanceWindow:
                 type: object
                 required:

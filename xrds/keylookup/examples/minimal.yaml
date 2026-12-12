@@ -1,0 +1,10 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: KeyLookup
+metadata:
+  name: platform-key
+  namespace: default
+spec:
+  provider: aws
+  aws:
+    region: us-east-1
+    alias: alias/platform-data

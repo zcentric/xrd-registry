@@ -6,6 +6,8 @@
 |-------|----------|---------|-------------|
 | `spec.name` | yes | | Names the cache and its supporting resources. Lowercase, digits and `-`, at most 40 characters (the ElastiCache id limit). Immutable. |
 | `spec.provider` | yes | | `aws` or `gcp`. Immutable. Needs the matching `spec.aws` / `spec.gcp` block (it may be `{}`). |
+| `spec.encryptionKeyRef.name` | no | — | A [KeyLookup](../keylookup/USAGE.md) in this namespace: its key fills `encryptionKey.<cloud>` (if both are set they must be the same key). Waits, keeping what exists, while the lookup isn't ready. |
+| `spec.encryptionKey.aws` / `.gcp` | no | — | Customer-managed key for data at rest; the cache uses its own cloud's entry. AWS: key ARN (not an alias) → `aws.atRestEncryptionEnabled` + `aws.kmsKeyArn`. GCP: `projects/…/locations/<region>/keyRings/…/cryptoKeys/…` → `gcp.redis.customerManagedKey` / `gcp.redisCluster.kmsKey` / `gcp.valkey.kmsKey`. Must be in the cache's region; rejected on Memcached. Usually locked by the platform's Guardrail. |
 | `spec.tags` | no | `{}` | AWS tags / GCP labels on every resource. The platform sets `managed-by`, `xr-namespace` and `xr-name`; setting them yourself is rejected. |
 | `spec.deletionPolicy` | no | Guardrail default, else `Retain` | See [Deletion](#deletion). |
 | `spec.writeConnectionSecretToRef.name` | no | `cache-<metadata.name>` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
@@ -23,13 +25,14 @@ the module's default, which can differ per cloud.
 | `engine`: `redis` (default) \| `valkey` \| `memcached`; immutable | `engine`; memcached also `createReplicationGroup: false`, `createCluster: true` | picks the product: redis | redis + `clusterMode` | valkey | memcached |
 | `engineVersion`: `"MAJOR.MINOR"` | `engineVersion` as-is; memcached `"1.6"` → `1.6.22` | `redisVersion: REDIS_<MAJ>_<MIN>`; `"6.x"`/`"6.2"` → `REDIS_6_X` | **rejected** (no version field) | `engineVersion: VALKEY_<MAJ>_<MIN>` | `memcacheVersion`: `"1.5"` → `MEMCACHE_1_5`, `"1.6"` → `MEMCACHE_1_6_15` |
 | `transitEncryption` | `transitEncryptionEnabled` | `transitEncryptionMode` `SERVER_AUTHENTICATION` / `DISABLED` | `TRANSIT_ENCRYPTION_MODE_SERVER_AUTHENTICATION` / `TRANSIT_ENCRYPTION_MODE_DISABLED` | `SERVER_AUTHENTICATION` / `TRANSIT_ENCRYPTION_DISABLED` | `true` **rejected** (no TLS) |
-| `highAvailability` | `multiAzEnabled` + `automaticFailoverEnabled`; needs a replica | `tier` `STANDARD_HA` / `BASIC` | `zoneDistributionConfigMode` `MULTI_ZONE` / `SINGLE_ZONE` | same as Redis Cluster | ignored (nodes spread across zones) |
+| `highAvailability` | `multiAzEnabled` + `automaticFailoverEnabled`; one replica unless `replicas` (or `aws.numCacheClusters`) is set | `tier` `STANDARD_HA` / `BASIC` | `zoneDistributionConfigMode` `MULTI_ZONE` / `SINGLE_ZONE`; one replica unless `replicas` is set | same as Redis Cluster | ignored (nodes spread across zones) |
+| `auth` | needs `aws.authTokenSecretRef` or `aws.userGroupIds` (`false` rejects them); memcached **rejected** | `authEnabled` (AUTH string in the connection Secret) | `authorizationMode` `AUTH_MODE_IAM_AUTH` / `AUTH_MODE_DISABLED` | `authorizationMode` `IAM_AUTH` / `AUTH_DISABLED` | `true` **rejected** |
 | `replicas` | `numCacheClusters` = replicas + 1; with `clusterMode` `replicasPerNodeGroup`; memcached **rejected** | `replicaCount`; > 0 also `readReplicasMode: READ_REPLICAS_ENABLED` and `tier: STANDARD_HA` (`highAvailability: false` with replicas is rejected) | `replicaCount` (per shard) | `replicaCount` (per shard) | **rejected** |
 | `clusterMode` (default false); immutable | `clusterModeEnabled` | — (picks Redis Cluster) | — | `mode` `CLUSTER` / `CLUSTER_DISABLED` | `true` **rejected** |
 | `shards` (needs `clusterMode`) | `numNodeGroups` | — | `shardCount` | `shardCount` | — |
 | `parameters`: map | a `ParameterGroup` is created; family from engine + version (`redis7`, `redis6.x`, `valkey8`, `memcached1.6`; needs `engineVersion` or `aws.parameterGroupFamily`); merged by name with `aws.parameters` | `redisConfigs` | `redisConfigs` | `engineConfigs` | `params` |
 | `maintenanceWindow: {day, startTime: "HH:MM"}`, UTC, one hour | `maintenanceWindow: "sun:05:00-sun:06:00"` | `maintenancePolicy` | `weeklyMaintenanceWindow` | `weeklyMaintenanceWindow` | `maintenancePolicy`, duration 3600s |
-| `applyUpdatesInMaintenanceWindow` (default false; needs `maintenanceWindow`) | `autoMinorVersionUpgrade: true` (not memcached), and pending service updates applied in the window (below) | newest maintenance version applied in the window (below) | same | same | **rejected** |
+| `applyUpdatesInMaintenanceWindow` (default false; needs `maintenanceWindow`) | `autoMinorVersionUpgrade: true` (not memcached), and pending service updates applied in the window (below) | newest maintenance version applied in the window (below) | same | same | ignored |
 | `networkRef: {name, subnets}` | VPC + subnets of a tier (below) | `authorizedNetwork` | `network` | `network`, `networkProject` | `authorizedNetwork` |
 
 `parameters` merge per key: a key set in the cloud field (`aws.parameters`, `gcp.redis.redisConfigs` …)
@@ -60,7 +63,7 @@ spec:
 |-----------------|---------------|
 | AWS | every `available` service update not yet applied to this replication group (or standalone cluster) is applied (`BatchApplyUpdateAction`); `aws.autoMinorVersionUpgrade` is also turned on (not for memcached), unless you set it |
 | GCP Redis, Redis Cluster, Valkey | the newest of the instance's available maintenance versions is set as `maintenanceVersion`; GCP starts it at once. It stays set after the window. A `gcp.valkey.maintenanceVersion` you set wins |
-| GCP Memcached | rejected: Memcached has no self-service maintenance versions |
+| GCP Memcached | ignored: there are no self-service maintenance versions (Google applies its scheduled maintenance in the window anyway) |
 
 Crossplane re-checks the cache about every minute, so the first check lands early in the
 one-hour window. If no reconcile happens during the window (Crossplane down for that hour),
@@ -444,6 +447,124 @@ spec:
       serviceConnectionPolicies:
         orders-valkey:            # PSC policy for the network; one per network and region is enough
           subnetNames: [memorystore]
+```
+
+### Baseline Guardrail
+
+Policy for Caches comes from `Guardrail`s the platform team deploys, not from the XR. The
+suggested baseline, [examples/guardrail-baseline.yaml](examples/guardrail-baseline.yaml),
+is not installed by the chart; the platform team applies it (and edits it to taste):
+
+```yaml
+# Suggested baseline for Cache. A starting point for the platform team; not installed by the chart.
+# Root-field locks bind every cloud: a lock on transitEncryption also rejects aws.transitEncryptionEnabled: false
+# and gcp.<product>.transitEncryptionMode: ...DISABLED. GCP Memcached has neither TLS nor AUTH, so this baseline
+# rejects it. To allow one, add an exception that ignores transitEncryption and auth, and have that cache set
+# transitEncryption: false and auth: false (under an exception a lock still applies as a default).
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: cache-baseline
+spec:
+  target:
+    kind: Cache
+  locked:
+    # TLS in transit on every cloud
+    transitEncryption: true
+    # clients authenticate: AWS needs aws.authTokenSecretRef or aws.userGroupIds; GCP Redis AUTH, Redis Cluster / Valkey IAM
+    auth: true
+    # survive losing a zone: multi-AZ + automatic failover (AWS), STANDARD_HA / MULTI_ZONE (GCP); one replica by default
+    highAvailability: true
+    # customer-managed keys for data at rest: uncomment with your keys (one region per Guardrail; scope it with
+    # namespaceSelector). Each cache uses its own cloud's entry; GCP Memcached is rejected (no CMEK).
+    # encryptionKey:
+    #   aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+    #   gcp: projects/my-project/locations/us-central1/keyRings/platform/cryptoKeys/cache
+    # Or, for every region at once: each cache uses its namespace's KeyLookup named platform-key.
+    # encryptionKeyRef: { name: platform-key }
+    aws:
+      # encrypted at rest, always (GCP always encrypts at rest)
+      atRestEncryptionEnabled: true
+      # the cache gets its own security group (rules are explicit in the XR)
+      createSecurityGroup: true
+  defaults:
+    # patches: a weekly window, and pending updates applied in it (AWS service updates, GCP maintenance versions)
+    maintenanceWindow: { day: sunday, startTime: "06:00" }
+    applyUpdatesInMaintenanceWindow: true
+    aws:
+      # a week of daily snapshots (AWS Redis / Valkey)
+      snapshotRetentionLimit: 7
+    gcp:
+      redis:
+        # GCP Redis: RDB snapshots every 12 hours (Standard tier)
+        persistenceConfig: { persistenceMode: RDB, rdbSnapshotPeriod: TWELVE_HOURS }
+  forbidden:
+    # "preferred" accepts plaintext connections while migrating to TLS
+    aws.transitEncryptionMode: [preferred]
+    # end-of-life engine versions (root field; a version set only in aws.engineVersion is not checked)
+    engineVersion: ["2.8", "3.2", "4.0", "5.0"]
+  deletionPolicy:
+    allowed: [Retain, Delete]
+    default: Retain
+  exceptions: []
+```
+
+With it in place, a cache must use TLS, authenticate clients and survive losing a zone. The
+smallest AWS cache that passes needs an AUTH token; everything else comes from the baseline
+(TLS, at-rest encryption, multi-AZ with one replica, the Sunday 06:00 window with updates
+applied in it, 7 days of snapshots):
+
+```yaml
+# kubectl create secret generic sessions-auth --from-literal=token=<16-128 printable chars>
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Cache
+metadata:
+  name: sessions
+  namespace: default
+spec:
+  name: example-sessions
+  provider: aws
+  region: us-east-1
+  networkRef:
+    name: main
+  aws:
+    nodeType: cache.t4g.micro
+    authTokenSecretRef: { name: sessions-auth, key: token }
+```
+
+On GCP the [minimal example](#minimal-gcp) passes as is: Redis gets `STANDARD_HA`, AUTH (the
+string lands in the connection Secret) and RDB snapshots; Redis Cluster and Valkey get IAM auth
+and one replica per shard.
+
+Without the token, or turning a locked field off, the XR is rejected and nothing is created:
+
+```
+$ kubectl get cache sessions -o jsonpath='{.status.message}'
+InvalidSpec: spec.auth: set aws.authTokenSecretRef (an AUTH token) or aws.userGroupIds (RBAC users)
+
+# with highAvailability: false
+GuardrailViolation: spec.highAvailability is locked to True by Guardrail cache-baseline (got False)
+```
+
+**Customer-managed keys.** Uncomment `encryptionKey` in the Guardrail and every cache it
+covers encrypts at rest with your key: AWS caches with the `aws` key, GCP caches with the `gcp`
+key. A cache naming another key is rejected. Keys are regional: a cache in another region is
+rejected (`InvalidSpec: spec.encryptionKey.aws: the key is in us-east-1, this resource in
+us-west-2 …`), so keep one Guardrail per region, scoped with `namespaceSelector`, or lock
+`encryptionKeyRef.name` instead: each namespace's [KeyLookup](../keylookup/README.md) finds the key in its own region. AWS needs the
+key ARN, not an alias, and the key policy must let the provider role create grants (IAM.md).
+GCP Memcached has no CMEK and is rejected while the key is locked.
+
+GCP Memcached has neither TLS nor AUTH, so the baseline rejects it. To allow one, the
+platform team adds an exception that ignores `transitEncryption` and `auth`, and that cache
+sets both to `false` (under an exception a lock still applies as a default):
+
+```yaml
+  exceptions:
+  - name: legacy-memcached
+    match: { name: '^example-legacy$', namespaces: [team-a] }
+    ignore: [transitEncryption, auth]
+    reason: "Memcached for the legacy session store, SEC-456"
 ```
 
 ### In a Helm chart

@@ -64,13 +64,24 @@ is in [examples/guardrail-baseline.yaml](examples/guardrail-baseline.yaml); it i
 installed by default. In plain words it:
 
 - always uses TLS in transit, on every cloud. The lock is on the root `transitEncryption`, so
-  it also binds `aws.transitEncryptionEnabled` and `gcp.<product>.transitEncryptionMode`.
-  GCP Memcached has no TLS, so the baseline rejects it unless the Guardrail has an exception;
-- always encrypts AWS caches at rest (GCP always does);
-- always gives an AWS cache its own security group;
-- rejects `aws.transitEncryptionMode: preferred`, which still accepts plaintext connections;
-- turns on automatic minor upgrades and 7 days of snapshots on AWS, unless the team chooses otherwise;
-- allows `Retain` or `Delete`, not `Force`.
+  it also binds `aws.transitEncryptionEnabled` and `gcp.<product>.transitEncryptionMode`;
+- always requires clients to authenticate (`auth`): on AWS the cache must name an AUTH token
+  (`aws.authTokenSecretRef`) or RBAC user groups (`aws.userGroupIds`); GCP Redis gets AUTH,
+  Redis Cluster and Valkey IAM auth;
+- always survives losing a zone (`highAvailability`): multi-AZ with automatic failover and one
+  replica on AWS, `STANDARD_HA` / multi-zone with one replica on GCP;
+- always encrypts AWS caches at rest (GCP always does), and gives each its own security group;
+- rejects `aws.transitEncryptionMode: preferred` (still accepts plaintext) and end-of-life
+  `engineVersion`s 2.8 to 5.0;
+- by default, patches on Sundays 06:00 UTC and applies pending updates in that window
+  (`applyUpdatesInMaintenanceWindow`), keeps 7 days of snapshots on AWS and RDB snapshots every
+  12 hours on GCP Redis; a team can choose another window or retention;
+- allows `Retain` or `Delete`, not `Force`;
+- optionally (commented out, fill in your keys): encrypts at rest with your customer-managed key
+  per cloud (`encryptionKey`).
+
+GCP Memcached has neither TLS nor AUTH, so the baseline rejects it. To allow one, add an
+exception that ignores `transitEncryption` and `auth`, and have that cache set both to `false`.
 
 ## Dependencies
 
