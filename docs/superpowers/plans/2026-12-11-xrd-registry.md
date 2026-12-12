@@ -133,7 +133,7 @@ Run the `new-xrd` skill for "S3 bucket on AWS". **User gate:** module choice —
 - Modify: `charts/xrd-registry/values.yaml` (`xrds.bucket.enabled: true`), `README.md` index
 
 **Interfaces:**
-- Consumes: `RegistryComposite`, `Locked`, `Forbidden`, `render` fixture.
+- Consumes: `RegistryComposite`, `guardrails.evaluate`, `render` fixture.
 - Produces: `registry.xrds.bucket.Bucket`; status `status.aws.arn`, `status.aws.bucketDomainName`, `status.id`.
 - Suggested `examples/guardrail-baseline.yaml` (platform team decides; not installed): locked public-access-block inputs `true`, `objectOwnership: BucketOwnerEnforced`, `attachDenyInsecureTransportPolicy`/`attachRequireLatestTlsPolicy: true`; default SSE `AES256`; forbidden public ACLs. Deletion: `Force` → `forceDestroy: true`.
 
@@ -171,7 +171,7 @@ Run `new-xrd` for "RDS database on AWS". **User gates:** module (expected `terra
 **Interfaces:**
 - Produces in `base.py`: `self.require(kind: str, api_version: str, name: str, ready_fields: list[str]) -> dict | None` — wraps `self.requireds`; returns the dependency's status when all `ready_fields` are set, else `None`. Also `self.keep_observed() -> None` — re-emits every currently observed composed resource unchanged into desired.
 - Produces: `registry.xrds.database.Database`. Spec adds `spec.aws.network.vpcLookupRef.name`. Status mirrors last-known `vpcId`/`subnetIds` under `status.aws.network` so they survive dependency loss. Connection Secret (namespace of XR): `endpoint`, `port`, `masterUserSecretArn`.
-- Proposed guardrails (for approval): Locked `storageEncrypted: true`, `publiclyAccessible: false`, `manageMasterUserPassword: true`; Deletion: `Retain` → `deletionProtection: true`; `Delete` → `deletionProtection: false`, `skipFinalSnapshot: false`, `finalSnapshotIdentifier: <name>-final`; `Force` → `deletionProtection: false`, `skipFinalSnapshot: true`. Forbidden: `Force` (proposed; user decides).
+- Suggested baseline Guardrail (not installed): locked `storageEncrypted: true`, `publiclyAccessible: false`, `manageMasterUserPassword: true`, deletionPolicy allowed `[Retain, Delete]`. Deletion mapping: `Retain` → `deletionProtection: true`; `Delete` → `deletionProtection: false`, `skipFinalSnapshot: false`, `finalSnapshotIdentifier: <name>-final`; `Force` → `deletionProtection: false`, `skipFinalSnapshot: true`.
 
 - [ ] **Step 1: Failing render tests**: `test_waits_for_vpclookup` (no required resource → no MRs, not Ready, message names the VpcLookup), `test_composes_subnetgroup_and_instance` (required VpcLookup status provided), `test_dependency_lost_keeps_observed` (observed SubnetGroup + Instance, no VpcLookup → both still desired, using `status.aws.network` — Review Focus 1), `test_retain_sets_deletion_protection`, `test_force_skips_final_snapshot`, `test_locked_encryption_and_private`.
 - [ ] **Step 2: Implement** `require`, `keep_observed`, Database; green; consistency test green.
