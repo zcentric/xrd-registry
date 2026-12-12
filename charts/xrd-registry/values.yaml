@@ -10,6 +10,8 @@ xrds:
     enabled: true
   keylookup:
     enabled: true
+  queue:
+    enabled: true
 
 # Read by compositions through the xrd-registry-settings ConfigMap.
 aws:
@@ -24,6 +26,10 @@ gcp:
   # NetworkLookup searches it unless spec.gcp.project says otherwise. Empty = the ProviderConfig's project
   # for MRs; Valkey and NetworkLookup then need it set.
   project: ""
+  # That project's number. Queue builds the Pub/Sub service agent's address from it
+  # (service-<number>@gcp-sa-pubsub.iam.gserviceaccount.com) for the module's IAM bindings, unless
+  # spec.gcp.pubsubSvcAccountEmail is set.
+  projectNumber: ""
 
 function:
   package: xpkg.crossplane.io/crossplane-contrib/function-pythonic:v0.7.1

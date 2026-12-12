@@ -1,0 +1,40 @@
+# Suggested baseline for Queue. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: queue-baseline
+spec:
+  target:
+    kind: Queue
+  locked:
+    # customer-managed keys for messages at rest: uncomment with your keys (one region per Guardrail for AWS; scope it
+    # with namespaceSelector). Each queue uses its own cloud's entry.
+    # encryptionKey:
+    #   aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+    #   gcp: projects/my-project/locations/global/keyRings/platform/cryptoKeys/queues
+    # Or, for every region at once: each queue uses its namespace's KeyLookup named platform-key.
+    # encryptionKeyRef: { name: platform-key }
+    aws:
+      # encrypted at rest with SQS-managed keys when no customer key is set (a key takes precedence)
+      sqsManagedSseEnabled: true
+      dlqSqsManagedSseEnabled: true
+    gcp:
+      # project-wide roles for the Pub/Sub service agent: the platform grants them once per project, not per queue
+      grantTokenCreator: false
+      grantBigqueryProjectRoles: false
+      grantCloudStorageProjectRoles: false
+  defaults:
+    # failed messages go to <name>-dlq after 5 deliveries instead of looping forever
+    deadLetterQueue: true
+    maxReceiveCount: 5
+    aws:
+      # the dead-letter queue keeps messages the full 14 days, time to look at them
+      dlqMessageRetentionSeconds: 1209600
+  forbidden:
+    # the dead-letter queue accepts redrives from any queue in the account
+    aws.dlqRedriveAllowPolicy.redrivePermission: [allowAll]
+    aws.redriveAllowPolicy.redrivePermission: [allowAll]
+  deletionPolicy:
+    allowed: [Retain, Delete]
+    default: Retain
+  exceptions: []

@@ -1,0 +1,90 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Read",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:GetQueueAttributes",
+        "sqs:GetQueueUrl",
+        "sqs:ListQueueTags",
+        "sqs:ListQueues"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "QueueCreateOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:CreateQueue",
+        "sqs:TagQueue"
+      ],
+      "Resource": "arn:aws:sqs:*:*:*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "QueueManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:SetQueueAttributes",
+        "sqs:DeleteQueue",
+        "sqs:TagQueue",
+        "sqs:UntagQueue"
+      ],
+      "Resource": "arn:aws:sqs:*:*:*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "KeepManagedByTag",
+      "Effect": "Deny",
+      "Action": "sqs:UntagQueue",
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "managed-by"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "NoOtherManagedByValue",
+      "Effect": "Deny",
+      "Action": [
+        "sqs:CreateQueue",
+        "sqs:TagQueue"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        },
+        "Null": {
+          "aws:RequestTag/managed-by": "false"
+        }
+      }
+    },
+    {
+      "Sid": "NoClaimingOthers",
+      "Effect": "Deny",
+      "Action": "sqs:TagQueue",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        },
+        "Null": {
+          "aws:ResourceTag/managed-by": "false"
+        }
+      }
+    }
+  ]
+}

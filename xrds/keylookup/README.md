@@ -5,7 +5,7 @@ Cloud KMS crypto key (GCP). It publishes the key's ARN or resource name, and wha
 in. It creates nothing; keys stay owned by whoever manages them (usually the platform or
 security team, in Terraform or by hand).
 
-`Bucket` and `Cache` take their key from it with `encryptionKeyRef: { name: <lookup> }`: the
+`Bucket`, `Cache` and `Queue` take their key from it with `encryptionKeyRef: { name: <lookup> }`: the
 key becomes their `encryptionKey.<cloud>`. You declare the key once per namespace instead of
 copying ARNs into every XR, and because a lookup is per namespace (and so per region), a
 Guardrail can lock `encryptionKeyRef.name: platform-key` for every namespace even when they
@@ -56,7 +56,7 @@ Nothing. It is a data source.
 ## Guardrails
 
 None suggested for the lookup itself. The useful Guardrails are on its consumers: lock
-`encryptionKeyRef.name` on `Bucket` and `Cache` so every one uses the platform's key (see their
+`encryptionKeyRef.name` on `Bucket`, `Cache` and `Queue` so every one uses the platform's key (see their
 USAGE.md, "Baseline Guardrail").
 
 ## Dependencies

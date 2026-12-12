@@ -1,0 +1,40 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Queue
+metadata:
+  name: orders
+  namespace: default
+spec:
+  name: example-orders
+  provider: aws
+  deletionPolicy: Delete
+  writeConnectionSecretToRef:
+    name: orders-queue            # default: queue-orders
+  tags:
+    team: orders
+  # shared by every cloud: the same spec works with provider: gcp plus a gcp block
+  fifo: true                      # SQS FIFO queue example-orders.fifo
+  visibilityTimeoutSeconds: 60
+  messageRetentionSeconds: 345600 # 4 days
+  deadLetterQueue: true           # example-orders-dlq.fifo
+  maxReceiveCount: 3
+  aws:
+    region: us-east-1
+    contentBasedDeduplication: true
+    deduplicationScope: messageGroup
+    fifoThroughputLimit: perMessageGroupId
+    receiveWaitTimeSeconds: 20    # long polling
+    dlqMessageRetentionSeconds: 1209600
+    dlqTags:
+      purpose: dead-letters
+    createQueuePolicy: true
+    queuePolicyStatements:
+      sns:
+        sid: AllowOrdersTopic
+        actions: [sqs:SendMessage]
+        principals:
+        - type: Service
+          identifiers: [sns.amazonaws.com]
+        condition:
+        - test: ArnEquals
+          variable: aws:SourceArn
+          values: ["arn:aws:sns:us-east-1:111122223333:orders"]

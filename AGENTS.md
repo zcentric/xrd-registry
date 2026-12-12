@@ -135,7 +135,7 @@ its own field for it too. The XRD's `common.py` maps root → cloud
 Example: Cache (`python/registry/xrds/cache/common.py`); design in
 `docs/superpowers/specs/2026-12-12-cache-common-fields-design.md`.
 
-`spec.encryptionKey.<cloud>` (Bucket, Cache) is the customer-managed key root field: one key per cloud, which the
+`spec.encryptionKey.<cloud>` (Bucket, Cache, Queue) is the customer-managed key root field: one key per cloud, which the
 platform locks in a Guardrail. `core/keys.key_for` validates its shape and that its region matches the resource
 (keys are regional); each XRD's `common.py` maps it to the cloud's key fields.
 

@@ -1,0 +1,10 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Queue
+metadata:
+  name: jobs
+  namespace: default
+spec:
+  name: example-jobs
+  provider: gcp
+  gcp:
+    grantTokenCreator: false      # module default true needs the Pub/Sub service agent (chart value gcp.projectNumber)

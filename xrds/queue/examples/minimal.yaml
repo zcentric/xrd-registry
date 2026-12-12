@@ -1,0 +1,10 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Queue
+metadata:
+  name: jobs
+  namespace: default
+spec:
+  name: example-jobs
+  provider: aws
+  aws:
+    region: us-east-1

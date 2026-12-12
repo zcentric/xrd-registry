@@ -1,0 +1,33 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Queue
+metadata:
+  name: orders
+  namespace: default
+spec:
+  name: example-orders
+  provider: gcp
+  deletionPolicy: Delete
+  writeConnectionSecretToRef:
+    name: orders-queue            # default: queue-orders
+  tags:
+    team: orders
+  # shared by every cloud: the same spec as the aws example
+  fifo: true                      # message ordering + exactly-once delivery on the subscription
+  visibilityTimeoutSeconds: 60    # ack deadline
+  messageRetentionSeconds: 345600
+  deadLetterQueue: true           # topic + pull subscription example-orders-dlq
+  maxReceiveCount: 5
+  gcp:
+    pubsubSvcAccountEmail: service-123456789012@gcp-sa-pubsub.iam.gserviceaccount.com
+    grantTokenCreator: false
+    topicMessageRetentionDuration: 86400s
+    messageStoragePolicy:
+      allowedPersistenceRegions: [us-central1]
+    subscription:                 # the default pull subscription example-orders
+      minimumBackoff: 10s
+      maximumBackoff: 600s
+      serviceAccount: orders-worker@my-project.iam.gserviceaccount.com
+    pushSubscriptions:
+    - name: example-orders-audit
+      pushEndpoint: https://audit.example.com/pubsub
+      oidcServiceAccountEmail: audit-push@my-project.iam.gserviceaccount.com

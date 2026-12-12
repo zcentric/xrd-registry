@@ -6,6 +6,7 @@ data:
   awsAccountId: {{ .Values.aws.accountId | quote }}
   awsPartition: {{ .Values.aws.partition | quote }}
   gcpProject: {{ .Values.gcp.project | quote }}
+  gcpProjectNumber: {{ .Values.gcp.projectNumber | quote }}
 ---
 # Compositions read the XR's Namespace (Guardrail namespaceSelector); Crossplane fetches it.
 apiVersion: rbac.authorization.k8s.io/v1

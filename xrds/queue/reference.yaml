@@ -1,0 +1,244 @@
+# Every input of each reference module appears exactly once. See AGENTS.md "reference.yaml".
+# GCP: a Queue is a topic plus a default pull subscription named spec.name (spec.gcp.subscription, not a module
+# input); the module's subscription lists add more.
+clouds:
+  aws:
+    module: terraform-aws-modules/sqs/aws
+    version: 5.2.2
+    variables:
+    - name: content_based_deduplication
+      field: contentBasedDeduplication
+      status: supported
+      mrField: Queue.spec.forProvider.contentBasedDeduplication
+    - name: create
+      status: unsupported
+      reason: XR existence controls creation
+    - name: create_dlq
+      field: createDlq
+      status: supported
+      mrField: Queue (dlq) + QueueRedrivePolicy
+    - name: create_dlq_queue_policy
+      field: createDlqQueuePolicy
+      status: supported
+      mrField: QueuePolicy (dlq)
+    - name: create_dlq_redrive_allow_policy
+      field: createDlqRedriveAllowPolicy
+      status: supported
+      mrField: QueueRedriveAllowPolicy (dlq)
+    - name: create_queue_policy
+      field: createQueuePolicy
+      status: supported
+      mrField: QueuePolicy
+    - name: deduplication_scope
+      field: deduplicationScope
+      status: supported
+      mrField: Queue.spec.forProvider.deduplicationScope
+    - name: delay_seconds
+      field: delaySeconds
+      status: supported
+      mrField: Queue.spec.forProvider.delaySeconds
+    - name: dlq_content_based_deduplication
+      field: dlqContentBasedDeduplication
+      status: supported
+      mrField: Queue.spec.forProvider.contentBasedDeduplication (dlq)
+    - name: dlq_deduplication_scope
+      field: dlqDeduplicationScope
+      status: supported
+      mrField: Queue.spec.forProvider.deduplicationScope (dlq)
+    - name: dlq_delay_seconds
+      field: dlqDelaySeconds
+      status: supported
+      mrField: Queue.spec.forProvider.delaySeconds (dlq)
+    - name: dlq_fifo_throughput_limit
+      field: dlqFifoThroughputLimit
+      status: supported
+      mrField: Queue.spec.forProvider.fifoThroughputLimit (dlq)
+    - name: dlq_kms_data_key_reuse_period_seconds
+      field: dlqKmsDataKeyReusePeriodSeconds
+      status: supported
+      mrField: Queue.spec.forProvider.kmsDataKeyReusePeriodSeconds (dlq)
+    - name: dlq_kms_master_key_id
+      field: dlqKmsMasterKeyId
+      status: supported
+      mrField: Queue.spec.forProvider.kmsMasterKeyId (dlq)
+    - name: dlq_message_retention_seconds
+      field: dlqMessageRetentionSeconds
+      status: supported
+      mrField: Queue.spec.forProvider.messageRetentionSeconds (dlq)
+    - name: dlq_name
+      field: dlqName
+      status: supported
+      mrField: Queue.spec.forProvider.name (dlq)
+    - name: dlq_queue_policy_statements
+      field: dlqQueuePolicyStatements
+      status: supported
+      mrField: QueuePolicy.spec.forProvider.policy (dlq)
+    - name: dlq_receive_wait_time_seconds
+      field: dlqReceiveWaitTimeSeconds
+      status: supported
+      mrField: Queue.spec.forProvider.receiveWaitTimeSeconds (dlq)
+    - name: dlq_redrive_allow_policy
+      field: dlqRedriveAllowPolicy
+      status: supported
+      mrField: QueueRedriveAllowPolicy.spec.forProvider.redriveAllowPolicy
+    - name: dlq_sqs_managed_sse_enabled
+      field: dlqSqsManagedSseEnabled
+      status: supported
+      mrField: Queue.spec.forProvider.sqsManagedSseEnabled (dlq)
+    - name: dlq_tags
+      field: dlqTags
+      status: supported
+      mrField: Queue.spec.forProvider.tags (dlq)
+    - name: dlq_visibility_timeout_seconds
+      field: dlqVisibilityTimeoutSeconds
+      status: supported
+      mrField: Queue.spec.forProvider.visibilityTimeoutSeconds (dlq)
+    - name: fifo_queue
+      field: fifoQueue
+      status: supported
+      mrField: Queue.spec.forProvider.fifoQueue
+    - name: fifo_throughput_limit
+      field: fifoThroughputLimit
+      status: supported
+      mrField: Queue.spec.forProvider.fifoThroughputLimit
+    - name: kms_data_key_reuse_period_seconds
+      field: kmsDataKeyReusePeriodSeconds
+      status: supported
+      mrField: Queue.spec.forProvider.kmsDataKeyReusePeriodSeconds
+    - name: kms_master_key_id
+      field: kmsMasterKeyId
+      status: supported
+      mrField: Queue.spec.forProvider.kmsMasterKeyId
+    - name: max_message_size
+      field: maxMessageSize
+      status: supported
+      mrField: Queue.spec.forProvider.maxMessageSize
+    - name: message_retention_seconds
+      field: messageRetentionSeconds
+      status: supported
+      mrField: Queue.spec.forProvider.messageRetentionSeconds
+    - name: name
+      status: unsupported
+      reason: spec.name names the queue (".fifo" is appended for FIFO queues)
+    - name: override_dlq_queue_policy_documents
+      field: overrideDlqQueuePolicyDocuments
+      status: supported
+      mrField: QueuePolicy.spec.forProvider.policy (dlq)
+    - name: override_queue_policy_documents
+      field: overrideQueuePolicyDocuments
+      status: supported
+      mrField: QueuePolicy.spec.forProvider.policy
+    - name: queue_policy_statements
+      field: queuePolicyStatements
+      status: supported
+      mrField: QueuePolicy.spec.forProvider.policy
+    - name: receive_wait_time_seconds
+      field: receiveWaitTimeSeconds
+      status: supported
+      mrField: Queue.spec.forProvider.receiveWaitTimeSeconds
+    - name: redrive_allow_policy
+      field: redriveAllowPolicy
+      status: supported
+      mrField: QueueRedriveAllowPolicy.spec.forProvider.redriveAllowPolicy
+    - name: redrive_policy
+      field: redrivePolicy
+      status: supported
+      mrField: QueueRedrivePolicy.spec.forProvider.redrivePolicy
+    - name: region
+      field: region
+      status: supported
+      mrField: Queue.spec.forProvider.region
+    - name: source_dlq_queue_policy_documents
+      field: sourceDlqQueuePolicyDocuments
+      status: supported
+      mrField: QueuePolicy.spec.forProvider.policy (dlq)
+    - name: source_queue_policy_documents
+      field: sourceQueuePolicyDocuments
+      status: supported
+      mrField: QueuePolicy.spec.forProvider.policy
+    - name: sqs_managed_sse_enabled
+      field: sqsManagedSseEnabled
+      status: supported
+      mrField: Queue.spec.forProvider.sqsManagedSseEnabled
+    - name: tags
+      status: unsupported
+      reason: spec.tags (org tags added by the platform)
+    - name: use_name_prefix
+      status: unsupported
+      reason: 'names are fixed: spec.name names the queue'
+    - name: visibility_timeout_seconds
+      field: visibilityTimeoutSeconds
+      status: supported
+      mrField: Queue.spec.forProvider.visibilityTimeoutSeconds
+  gcp:
+    module: terraform-google-modules/pubsub/google
+    version: 8.9.1
+    variables:
+    - name: bigquery_subscriptions
+      field: bigquerySubscriptions
+      status: supported
+      mrField: Subscription.spec.forProvider.bigqueryConfig
+    - name: cloud_storage_subscriptions
+      field: cloudStorageSubscriptions
+      status: supported
+      mrField: Subscription.spec.forProvider.cloudStorageConfig
+    - name: create_subscriptions
+      status: unsupported
+      reason: a subscription exists when it is listed; the default pull subscription always exists
+    - name: create_topic
+      status: unsupported
+      reason: 'XR existence controls creation: every Queue has its topic'
+    - name: grant_bigquery_project_roles
+      field: grantBigqueryProjectRoles
+      status: supported
+      mrField: ProjectIAMMember (bigquery.metadataViewer, bigquery.dataEditor)
+    - name: grant_cloud_storage_project_roles
+      field: grantCloudStorageProjectRoles
+      status: supported
+      mrField: ProjectIAMMember (storage.admin)
+    - name: grant_token_creator
+      field: grantTokenCreator
+      status: supported
+      mrField: ProjectIAMMember (iam.serviceAccountTokenCreator)
+    - name: message_storage_policy
+      field: messageStoragePolicy
+      status: supported
+      mrField: Topic.spec.forProvider.messageStoragePolicy
+    - name: project_id
+      status: unsupported
+      reason: the provider's project (setting gcpProject), like the AWS account
+    - name: pubsub_svc_account_email
+      field: pubsubSvcAccountEmail
+      status: supported
+      mrField: ProjectIAMMember/TopicIAMMember/SubscriptionIAMMember.spec.forProvider.member
+    - name: pull_subscriptions
+      field: pullSubscriptions
+      status: supported
+      mrField: Subscription (+ SubscriptionIAMMember)
+    - name: push_subscriptions
+      field: pushSubscriptions
+      status: supported
+      mrField: Subscription.spec.forProvider.pushConfig
+    - name: schema
+      field: schema
+      status: supported
+      mrField: Schema + Topic.spec.forProvider.schemaSettings
+    - name: subscription_labels
+      field: subscriptionLabels
+      status: supported
+      mrField: Subscription.spec.forProvider.labels
+    - name: topic
+      status: unsupported
+      reason: spec.name names the topic
+    - name: topic_kms_key_name
+      field: topicKmsKeyName
+      status: supported
+      mrField: Topic.spec.forProvider.kmsKeyName
+    - name: topic_labels
+      field: topicLabels
+      status: supported
+      mrField: Topic.spec.forProvider.labels
+    - name: topic_message_retention_duration
+      field: topicMessageRetentionDuration
+      status: supported
+      mrField: Topic.spec.forProvider.messageRetentionDuration
