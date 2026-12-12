@@ -93,6 +93,12 @@ def test_cache_waits_for_network_then_builds(namespace, vpc, aws):
     assert aws('ec2').describe_security_groups(GroupIds=[sg_id])['SecurityGroups'][0]['VpcId'] == vpc['id']
     group = aws('elasticache').describe_cache_subnet_groups(CacheSubnetGroupName=name)['CacheSubnetGroups'][0]
     assert sorted(s['SubnetIdentifier'] for s in group['Subnets']) == sorted(vpc['elasticache'])
+    # provider IAM scopes every change by this tag (xrds/cache/iam/provider-policy.json)
+    for arn in (rg['ARN'], group['ARN']):
+        tags = aws('elasticache').list_tags_for_resource(ResourceName=arn)['TagList']
+        assert {'Key': 'managed-by', 'Value': 'crossplane'} in tags, arn
+    sg = aws('ec2').describe_security_groups(GroupIds=[sg_id])['SecurityGroups'][0]
+    assert {'Key': 'managed-by', 'Value': 'crossplane'} in sg['Tags']
 
 
 def test_guardrail_rejects_plaintext_mode(namespace, vpc, aws):

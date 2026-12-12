@@ -3,17 +3,17 @@
 Crossplane acts in the AWS account it runs in via `ClusterProviderConfig/default`
 (IRSA / EKS Pod Identity on the provider pods).
 
-## AWS — provider permissions
+## Provider policy: [iam/provider-policy.json](iam/provider-policy.json)
 
-| Provider | Actions | Resource |
-|----------|---------|----------|
-| provider-aws-<svc> | `<svc>:<Action>`, … | `arn:aws:<svc>:::<pattern>` |
+Changes and deletes only on resources tagged `managed-by=crossplane` (AGENTS.md "Provider IAM").
+One row per statement: what it allows and what scopes it. Say which grants cannot be scoped by
+tag, and why.
 
-Minimal policy:
-
-```json
-{ "Version": "2012-10-17", "Statement": [ { "Effect": "Allow", "Action": [], "Resource": [] } ] }
-```
+| Statement | Allows | Scoped by |
+|-----------|--------|-----------|
+| `Read` | `<svc>:Describe*` | — (reads only) |
+| `CreateOnlyTagged` | `<svc>:Create…` | request carries `managed-by=crossplane` |
+| `ManageOnlyTagged` | `<svc>:Modify…`, `Delete…`, tags | resource's `managed-by=crossplane` tag |
 
 ## Function permissions (data sources only)
 

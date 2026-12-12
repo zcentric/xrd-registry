@@ -1,45 +1,51 @@
 # Bucket — IAM
 
-Crossplane acts in the AWS account it runs in via `ClusterProviderConfig/default`
-(IRSA / EKS Pod Identity on the provider pods). The function needs no AWS access.
+Crossplane works in the AWS account it runs in, through `ClusterProviderConfig/default`
+(IRSA or EKS Pod Identity on the provider pods). The function needs no AWS access for
+buckets.
 
-These permissions are derived from the resources the composition creates. They have not
-been checked against real AWS: aws-emulator does not evaluate IAM.
+## Provider policy: [iam/provider-policy.json](iam/provider-policy.json)
 
-## AWS — provider-aws-s3 permissions
+The policy lets the provider **change or delete only buckets tagged
+`managed-by=crossplane`**. Every bucket this XRD creates carries that tag; consumers cannot
+set or remove it (it is a platform tag, see AGENTS.md). Buckets made any other way are
+read-only to Crossplane.
 
-| Feature | Actions | Resource |
-|---------|---------|----------|
-| bucket lifecycle | `s3:CreateBucket`, `s3:DeleteBucket`, `s3:ListBucket`, `s3:GetBucket*`, `s3:PutBucketTagging`, `s3:GetBucketTagging` | `arn:aws:s3:::*` (narrow to your naming scheme) |
-| bucket settings | `s3:PutBucket*`, `s3:DeleteBucket*`, `s3:Get*Configuration`, `s3:Put*Configuration`, `s3:PutAccelerateConfiguration`, `s3:GetAccelerateConfiguration`, `s3:PutLifecycleConfiguration`, `s3:GetLifecycleConfiguration`, `s3:PutReplicationConfiguration`, `s3:GetReplicationConfiguration`, `s3:PutEncryptionConfiguration`, `s3:GetEncryptionConfiguration`, `s3:PutInventoryConfiguration`, `s3:GetInventoryConfiguration`, `s3:PutAnalyticsConfiguration`, `s3:GetAnalyticsConfiguration`, `s3:PutMetricsConfiguration`, `s3:GetMetricsConfiguration`, `s3:PutIntelligentTieringConfiguration`, `s3:GetIntelligentTieringConfiguration` | same |
-| object lock | `s3:PutBucketObjectLockConfiguration`, `s3:GetBucketObjectLockConfiguration` | same |
-| `deletionPolicy: Force` | `s3:ListBucketVersions`, `s3:DeleteObject`, `s3:DeleteObjectVersion` | `arn:aws:s3:::*`, `arn:aws:s3:::*/*` |
-| replication | `iam:PassRole` | the role in `replicationConfiguration.role` |
-| directory buckets | `s3express:CreateBucket`, `s3express:DeleteBucket`, `s3express:ListAllMyDirectoryBuckets`, `s3express:PutBucketPolicy`, `s3express:GetBucketPolicy`, `s3express:DeleteBucketPolicy`, `s3express:PutEncryptionConfiguration`, `s3express:GetEncryptionConfiguration`, `s3express:PutLifecycleConfiguration`, `s3express:GetLifecycleConfiguration` | `arn:aws:s3express:*:<account>:bucket/*` |
+| Statement | Allows | Scoped by |
+|-----------|--------|-----------|
+| `ReadBucketSettings` | read bucket configuration (`s3:GetBucket*`, `s3:Get*Configuration`, tags) | — (reads only; no object reads) |
+| `CreateOnlyTagged` | `CreateBucket` and tag-on-create | the request must carry `managed-by=crossplane` |
+| `EnableAbac` | `PutBucketAbac` | — (see below) |
+| `ManageOnlyTagged` | every setting, tag updates, delete, and the object listing/deletes `Force` needs | the bucket's `managed-by=crossplane` tag |
+| `PassReplicationRole` | `iam:PassRole` to S3 for `replicationConfiguration.role` | `iam:PassedToService` |
+| `KeepManagedByTag`, `NoOtherManagedByValue`, `NoClaimingOthers` (Deny) | — | `managed-by` can't be removed or changed to another value, and buckets tagged `managed-by=<something else>` can't be retagged |
 
-Minimal policy for general-purpose buckets:
+### Why every bucket gets `BucketAbac`
 
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Action": ["s3:CreateBucket", "s3:DeleteBucket", "s3:ListBucket", "s3:ListBucketVersions",
-                 "s3:GetBucket*", "s3:PutBucket*", "s3:DeleteBucket*",
-                 "s3:Get*Configuration", "s3:Put*Configuration"],
-      "Resource": "arn:aws:s3:::*"
-    },
-    {
-      "Effect": "Allow",
-      "Action": ["s3:DeleteObject", "s3:DeleteObjectVersion"],
-      "Resource": "arn:aws:s3:::*/*"
-    }
-  ]
-}
-```
+S3 general-purpose buckets ignore tag conditions (`aws:ResourceTag`) until ABAC is turned on
+for that bucket. The composition therefore creates a `BucketAbac` (status `Enabled`) for
+every general-purpose bucket, and every other setting waits until it exists. Directory
+buckets always evaluate tags, so they need none. With ABAC on, S3 manages tags through
+`TagResource`/`UntagResource`; `PutBucketTagging` stops working. The provider already uses
+the new calls.
 
-Drop the second statement if no Guardrail allows `deletionPolicy: Force`.
+`PutBucketAbac` itself cannot be scoped by tag, because the tag is not evaluated until ABAC
+is on. The role can therefore turn ABAC on for any bucket. That changes nothing unless
+another policy uses tag conditions on that bucket.
+
+### Limits
+
+- This is defence against mistakes and a narrower blast radius, not a hard boundary against
+  a compromised provider. A compromised provider can still tag an *untagged* bucket
+  `managed-by=crossplane`, turn ABAC on, and then manage it. Two mitigations:
+  - tag buckets owned elsewhere `managed-by=<owner>`, which `NoClaimingOthers` protects;
+  - add an SCP that denies `s3:TagResource` with `aws:RequestTag/managed-by` to everyone
+    but the provider role, outside `CreateBucket`.
+- `ReadBucketSettings` can read any bucket's configuration (policy, ACL, settings), not its
+  objects.
+- Not checked against real AWS: aws-emulator does not evaluate IAM. `make iam-check` checks
+  every action, resource and condition key against AWS's IAM reference
+  (`hack/iamcheck.py`). e2e checks that buckets carry the tag and have ABAC on.
 
 ## Function permissions
 

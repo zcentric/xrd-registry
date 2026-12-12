@@ -26,11 +26,16 @@ def xr(aws=None, **spec):
     return x
 
 
-def observed_bucket(name='example-assets'):
-    return {'bucket': {'apiVersion': 's3.aws.m.upbound.io/v1beta1', 'kind': 'Bucket',
-                       'metadata': {'name': 'assets-abc', 'namespace': 'default'},
-                       'status': {'atProvider': {'id': name, 'arn': f'arn:aws:s3:::{name}',
-                                                 'bucketDomainName': f'{name}.s3.amazonaws.com'}}}}
+def observed_bucket(name='example-assets', abac=True):
+    out = {'bucket': {'apiVersion': 's3.aws.m.upbound.io/v1beta1', 'kind': 'Bucket',
+                      'metadata': {'name': 'assets-abc', 'namespace': 'default'},
+                      'status': {'atProvider': {'id': name, 'arn': f'arn:aws:s3:::{name}',
+                                                'bucketDomainName': f'{name}.s3.amazonaws.com'}}}}
+    if abac:
+        out['abac'] = {'apiVersion': 's3.aws.m.upbound.io/v1beta1', 'kind': 'BucketAbac',
+                       'metadata': {'name': 'assets-def', 'namespace': 'default'},
+                       'status': {'atProvider': {'id': name, 'bucket': name}}}
+    return out
 
 
 def render(x, cluster=CLUSTER, live=True):
@@ -58,11 +63,30 @@ def test_minimal_first_render_only_bucket():
 def test_minimal_module_defaults_once_bucket_exists():
     out = render(example('minimal'))
     assert not fatal(out)
-    assert set(out['resources']) == {'bucket', 'public-access-block'}
+    assert set(out['resources']) == {'bucket', 'abac', 'public-access-block'}
     pab = fp(out, 'public-access-block')
     assert pab['bucket'] == 'example-assets'
     assert all(pab[k] for k in ('blockPublicAcls', 'blockPublicPolicy', 'ignorePublicAcls', 'restrictPublicBuckets'))
     assert out['xr']['status']['arn'] == 'arn:aws:s3:::example-assets'
+
+
+def test_abac_enabled_before_other_settings():
+    # S3 evaluates bucket-tag IAM conditions only once ABAC is on, so settings wait for it.
+    out = run(example('minimal'), BUCKET, observed=observed_bucket(abac=False), cluster=CLUSTER)
+    assert not fatal(out)
+    assert set(out['resources']) == {'bucket', 'abac'}
+    assert fp(out, 'abac') == {'region': 'us-east-1', 'bucket': 'example-assets', 'abacStatus': {'status': 'Enabled'}}
+
+
+def test_existing_bucket_keeps_settings_while_abac_is_added():
+    # Upgrade path: a live bucket gets the new BucketAbac; its existing settings must stay desired.
+    observed = observed_bucket(abac=False)
+    observed['public-access-block'] = {'apiVersion': 's3.aws.m.upbound.io/v1beta1', 'kind': 'BucketPublicAccessBlock',
+                                       'metadata': {'name': 'assets-pab', 'namespace': 'default'},
+                                       'spec': {'forProvider': {'bucket': 'example-assets'}}}
+    out = run(example('minimal'), BUCKET, observed=observed, cluster=CLUSTER)
+    assert {'bucket', 'abac', 'public-access-block'} <= set(out['resources'])
+    assert fp(out, 'public-access-block')['bucket'] == 'example-assets'
 
 
 def test_full_example():
@@ -139,6 +163,7 @@ def test_directory_bucket():
     assert b['kind'] == 'DirectoryBucket'
     assert b['metadata']['annotations']['crossplane.io/external-name'] == 'example-assets--use1-az4--x-s3'
     assert 'public-access-block' not in out['resources']
+    assert 'abac' not in out['resources']  # directory buckets always evaluate tags
     st = policy(out)['Statement']
     assert [s['Sid'] for s in st] == ['x']  # deny-* statements do not apply to directory buckets
     assert st[0]['Resource'] == 'arn:aws:s3express:us-east-1:000000000000:bucket/example-assets--use1-az4--x-s3'

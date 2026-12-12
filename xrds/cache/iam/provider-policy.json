@@ -1,0 +1,325 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Read",
+      "Effect": "Allow",
+      "Action": [
+        "elasticache:Describe*",
+        "elasticache:ListTagsForResource",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeVpcs",
+        "ec2:DescribeTags",
+        "logs:DescribeLogGroups",
+        "logs:ListTagsForResource",
+        "logs:ListTagsLogGroup"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CacheCreateReplicationGroupTagged",
+      "Effect": "Allow",
+      "Action": [
+        "elasticache:CreateReplicationGroup",
+        "elasticache:AddTagsToResource"
+      ],
+      "Resource": [
+        "arn:aws:elasticache:*:*:replicationgroup:*",
+        "arn:aws:elasticache:*:*:cluster:*",
+        "arn:aws:elasticache:*:*:subnetgroup:*",
+        "arn:aws:elasticache:*:*:parametergroup:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "CacheCreateOthersTagged",
+      "Effect": "Allow",
+      "Action": [
+        "elasticache:CreateCacheCluster",
+        "elasticache:CreateCacheSubnetGroup",
+        "elasticache:CreateCacheParameterGroup"
+      ],
+      "Resource": [
+        "arn:aws:elasticache:*:*:cluster:*",
+        "arn:aws:elasticache:*:*:subnetgroup:*",
+        "arn:aws:elasticache:*:*:parametergroup:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "CacheUseReferencedResources",
+      "Effect": "Allow",
+      "Action": [
+        "elasticache:CreateReplicationGroup",
+        "elasticache:CreateCacheCluster",
+        "elasticache:ModifyReplicationGroup",
+        "elasticache:ModifyCacheCluster",
+        "elasticache:CreateGlobalReplicationGroup"
+      ],
+      "Resource": [
+        "arn:aws:elasticache:*:*:subnetgroup:*",
+        "arn:aws:elasticache:*:*:parametergroup:*",
+        "arn:aws:elasticache:*:*:securitygroup:*",
+        "arn:aws:elasticache:*:*:usergroup:*",
+        "arn:aws:elasticache:*:*:snapshot:*",
+        "arn:aws:elasticache::*:globalreplicationgroup:*"
+      ]
+    },
+    {
+      "Sid": "CacheManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "elasticache:ModifyReplicationGroup",
+        "elasticache:DeleteReplicationGroup",
+        "elasticache:IncreaseReplicaCount",
+        "elasticache:DecreaseReplicaCount",
+        "elasticache:ModifyReplicationGroupShardConfiguration",
+        "elasticache:ModifyCacheCluster",
+        "elasticache:DeleteCacheCluster",
+        "elasticache:CreateCacheCluster",
+        "elasticache:ModifyCacheSubnetGroup",
+        "elasticache:DeleteCacheSubnetGroup",
+        "elasticache:ModifyCacheParameterGroup",
+        "elasticache:ResetCacheParameterGroup",
+        "elasticache:DeleteCacheParameterGroup",
+        "elasticache:CreateGlobalReplicationGroup",
+        "elasticache:AddTagsToResource",
+        "elasticache:RemoveTagsFromResource"
+      ],
+      "Resource": [
+        "arn:aws:elasticache:*:*:replicationgroup:*",
+        "arn:aws:elasticache:*:*:cluster:*",
+        "arn:aws:elasticache:*:*:subnetgroup:*",
+        "arn:aws:elasticache:*:*:parametergroup:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "CacheFinalSnapshot",
+      "Effect": "Allow",
+      "Action": [
+        "elasticache:DeleteReplicationGroup",
+        "elasticache:DeleteCacheCluster"
+      ],
+      "Resource": "arn:aws:elasticache:*:*:snapshot:*"
+    },
+    {
+      "Sid": "GlobalDatastoresUntaggable",
+      "Effect": "Allow",
+      "Action": [
+        "elasticache:ModifyGlobalReplicationGroup",
+        "elasticache:DeleteGlobalReplicationGroup",
+        "elasticache:DisassociateGlobalReplicationGroup"
+      ],
+      "Resource": "arn:aws:elasticache::*:globalreplicationgroup:*"
+    },
+    {
+      "Sid": "SecurityGroupCreateTagged",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSecurityGroup",
+      "Resource": "arn:aws:ec2:*:*:security-group/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "SecurityGroupRuleCreateTagged",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:AuthorizeSecurityGroupEgress"
+      ],
+      "Resource": "arn:aws:ec2:*:*:security-group-rule/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "SecurityGroupInAnyVpc",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSecurityGroup",
+      "Resource": "arn:aws:ec2:*:*:vpc/*"
+    },
+    {
+      "Sid": "SecurityGroupTagOnCreate",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": [
+        "arn:aws:ec2:*:*:security-group/*",
+        "arn:aws:ec2:*:*:security-group-rule/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "ec2:CreateAction": [
+            "CreateSecurityGroup",
+            "AuthorizeSecurityGroupIngress",
+            "AuthorizeSecurityGroupEgress"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SecurityGroupManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DeleteSecurityGroup",
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:AuthorizeSecurityGroupEgress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupEgress",
+        "ec2:ModifySecurityGroupRules",
+        "ec2:UpdateSecurityGroupRuleDescriptionsIngress",
+        "ec2:UpdateSecurityGroupRuleDescriptionsEgress",
+        "ec2:CreateTags",
+        "ec2:DeleteTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:*:*:security-group/*",
+        "arn:aws:ec2:*:*:security-group-rule/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "SecurityGroupRulePrefixLists",
+      "Effect": "Allow",
+      "Action": "ec2:ModifySecurityGroupRules",
+      "Resource": "arn:aws:ec2:*:*:prefix-list/*"
+    },
+    {
+      "Sid": "LogGroupCreateOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:TagResource",
+        "logs:TagLogGroup"
+      ],
+      "Resource": "arn:aws:logs:*:*:log-group:/aws/elasticache/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "LogGroupManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "logs:DeleteLogGroup",
+        "logs:PutRetentionPolicy",
+        "logs:DeleteRetentionPolicy",
+        "logs:AssociateKmsKey",
+        "logs:DisassociateKmsKey",
+        "logs:TagResource",
+        "logs:UntagResource",
+        "logs:TagLogGroup",
+        "logs:UntagLogGroup"
+      ],
+      "Resource": "arn:aws:logs:*:*:log-group:/aws/elasticache/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "LogDelivery",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogDelivery",
+        "logs:GetLogDelivery",
+        "logs:UpdateLogDelivery",
+        "logs:DeleteLogDelivery",
+        "logs:ListLogDeliveries"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ServiceLinkedRole",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "iam:AWSServiceName": "elasticache.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "KeepManagedByTag",
+      "Effect": "Deny",
+      "Action": [
+        "elasticache:RemoveTagsFromResource",
+        "ec2:DeleteTags",
+        "logs:UntagResource",
+        "logs:UntagLogGroup"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "managed-by"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "NoOtherManagedByValue",
+      "Effect": "Deny",
+      "Action": [
+        "elasticache:AddTagsToResource",
+        "ec2:CreateTags",
+        "logs:TagResource",
+        "logs:TagLogGroup"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        },
+        "Null": {
+          "aws:RequestTag/managed-by": "false"
+        }
+      }
+    },
+    {
+      "Sid": "NoClaimingOthers",
+      "Effect": "Deny",
+      "Action": [
+        "elasticache:AddTagsToResource",
+        "ec2:CreateTags",
+        "logs:TagResource",
+        "logs:TagLogGroup"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        },
+        "Null": {
+          "aws:ResourceTag/managed-by": "false"
+        }
+      }
+    }
+  ]
+}

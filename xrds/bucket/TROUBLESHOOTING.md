@@ -27,6 +27,7 @@ short name. Use the full name.
 | `Unready resources: bucket` for long | provider can't create the bucket (name taken globally, bad region) | `describe` the `Bucket` MR |
 | sub-resources missing, `ResourcesComposed=False … unknowns` | normal for a few seconds: they wait for the bucket's id | wait; if it persists, the bucket MR isn't creating |
 | delete hangs, `BucketNotEmpty` on the MR | `deletionPolicy: Delete` on a bucket with objects | empty it, or switch to `Force` (if a Guardrail allows) |
+| `AccessDenied` on a bucket MR (`describe` it) | the provider role lacks `iam/provider-policy.json`, or the bucket is missing the `managed-by=crossplane` tag or ABAC (sub-resources fail until `BucketAbac` is Ready; buckets created before ABAC was added get it on the next reconcile) | apply the policy; `aws s3api get-bucket-abac --bucket <name>`; check the tags |
 
 ## Deletion didn't delete
 

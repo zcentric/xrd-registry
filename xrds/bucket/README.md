@@ -26,9 +26,9 @@ Each MR below is created only when the fields that drive it are set, exactly as 
 
 | Cloud | Resources (`s3.aws.m.upbound.io/v1beta1`) |
 |-------|-----------|
-| aws | `Bucket` (or `DirectoryBucket`), `BucketPublicAccessBlock` (on by default), `BucketPolicy` (module statements + your `policy`), `BucketOwnershipControls`, `BucketACL`, `BucketVersioning`, `BucketServerSideEncryptionConfiguration`, `BucketLifecycleConfiguration`, `BucketReplicationConfiguration`, `BucketLogging`, `BucketWebsiteConfiguration`, `BucketCorsConfiguration`, `BucketAccelerateConfiguration`, `BucketRequestPaymentConfiguration`, `BucketObjectLockConfiguration`, `BucketIntelligentTieringConfiguration` (one per key), `BucketMetric` (one per item), `BucketInventory` (one per key), `BucketAnalyticsConfiguration` (one per key) |
+| aws | `Bucket` (or `DirectoryBucket`), `BucketAbac` (general-purpose buckets: tag-based provider IAM, see IAM.md), `BucketPublicAccessBlock` (on by default), `BucketPolicy` (module statements + your `policy`), `BucketOwnershipControls`, `BucketACL`, `BucketVersioning`, `BucketServerSideEncryptionConfiguration`, `BucketLifecycleConfiguration`, `BucketReplicationConfiguration`, `BucketLogging`, `BucketWebsiteConfiguration`, `BucketCorsConfiguration`, `BucketAccelerateConfiguration`, `BucketRequestPaymentConfiguration`, `BucketObjectLockConfiguration`, `BucketIntelligentTieringConfiguration` (one per key), `BucketMetric` (one per item), `BucketInventory` (one per key), `BucketAnalyticsConfiguration` (one per key) |
 
-The bucket is created first; every other resource waits until the bucket exists.
+The bucket is created first, then `BucketAbac`; every other resource waits until ABAC is on.
 
 ## Guardrails
 

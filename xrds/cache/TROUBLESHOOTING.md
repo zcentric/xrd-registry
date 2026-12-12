@@ -27,6 +27,7 @@ $K describe replicationgroups.elasticache.aws.m.upbound.io <mr> -n <ns>   # prov
 | replication group missing, `ResourcesComposed=False … unknowns` | normal for a few seconds while it waits for the subnet group, security group and parameter group IDs | wait. If it persists, describe those MRs. |
 | delete hangs, `SnapshotAlreadyExistsFault` | `Delete` and a final snapshot with that name already exists | delete the old snapshot or set a new `finalSnapshotIdentifier` |
 | can't connect | the security group has no rules by default | add `securityGroupRules` for your clients |
+| `AccessDenied` / `UnauthorizedOperation` on an MR | the provider role lacks `iam/provider-policy.json`, or the resource (e.g. a pre-existing subnet group you named) has no `managed-by=crossplane` tag; existing resources you only *reference* are fine | apply the policy; for resources you want Crossplane to change, let the XR create them |
 
 ## Deletion didn't delete
 

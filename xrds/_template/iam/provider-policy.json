@@ -1,0 +1,88 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Read",
+      "Effect": "Allow",
+      "Action": [
+        "<svc>:Describe*",
+        "<svc>:ListTagsForResource"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CreateOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "<svc>:Create<Thing>",
+        "<svc>:TagResource"
+      ],
+      "Resource": "arn:aws:<svc>:*:*:<thing>/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "ManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "<svc>:Modify<Thing>",
+        "<svc>:Delete<Thing>",
+        "<svc>:TagResource",
+        "<svc>:UntagResource"
+      ],
+      "Resource": "arn:aws:<svc>:*:*:<thing>/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "KeepManagedByTag",
+      "Effect": "Deny",
+      "Action": "<svc>:UntagResource",
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "managed-by"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "NoOtherManagedByValue",
+      "Effect": "Deny",
+      "Action": [
+        "<svc>:Create<Thing>",
+        "<svc>:TagResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        },
+        "Null": {
+          "aws:RequestTag/managed-by": "false"
+        }
+      }
+    },
+    {
+      "Sid": "NoClaimingOthers",
+      "Effect": "Deny",
+      "Action": "<svc>:TagResource",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        },
+        "Null": {
+          "aws:ResourceTag/managed-by": "false"
+        }
+      }
+    }
+  ]
+}

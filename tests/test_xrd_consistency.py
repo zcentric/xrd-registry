@@ -1,4 +1,5 @@
 """Every registry XRD follows AGENTS.md. Runs for each xrds/<name>/ (not _template)."""
+import json
 from pathlib import Path
 
 import pytest
@@ -98,3 +99,32 @@ def test_data_source_shape(xrd):
         assert cloud in props and any(f"has(self.{cloud})" in r['rule'] for r in schema['x-kubernetes-validations'])
     status = d['spec']['versions'][0]['schema']['openAPIV3Schema']['properties']['status']['properties']
     assert {'found', 'lastChecked', 'message'} <= set(status)
+
+
+# Allow statements that cannot be scoped by the managed-by tag, and why. Anything else that
+# changes AWS must carry a managed-by condition (AGENTS.md "Provider IAM").
+UNSCOPED = {
+    'EnableAbac': 'S3 evaluates bucket tags only after ABAC is on',
+    'PassReplicationRole': 'iam:PassRole to the replication role the consumer names',
+    'CacheUseReferencedResources': 'using (not changing) subnet/parameter/security groups, snapshots, global groups',
+    'CacheFinalSnapshot': 'the final snapshot does not exist before the delete',
+    'GlobalDatastoresUntaggable': 'global replication groups cannot be tagged',
+    'SecurityGroupInAnyVpc': 'using (not changing) the VPC',
+    'SecurityGroupTagOnCreate': 'scoped by ec2:CreateAction instead',
+    'SecurityGroupRulePrefixLists': 'using (not changing) prefix lists',
+    'LogDelivery': 'log delivery APIs have no resource',
+    'ServiceLinkedRole': 'scoped by iam:AWSServiceName',
+}
+READ = ('Describe', 'Get', 'List')
+
+
+@pytest.mark.parametrize('xrd', RESOURCE_XRDS, ids=lambda p: p.name)
+def test_provider_policy_scoped_by_tag(xrd):
+    policy = json.loads((xrd / 'iam' / 'provider-policy.json').read_text())
+    for st in policy['Statement']:
+        actions = st['Action'] if isinstance(st['Action'], list) else [st['Action']]
+        if st['Effect'] != 'Allow' or all(a.split(':')[1].startswith(READ) for a in actions):
+            continue
+        keys = [k for op in (st.get('Condition') or {}).values() for k in op]
+        assert any(k.endswith('Tag/managed-by') for k in keys) or st['Sid'] in UNSCOPED, \
+            f'{xrd.name}: statement {st["Sid"]} changes AWS without a managed-by condition'

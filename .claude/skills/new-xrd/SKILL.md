@@ -103,6 +103,10 @@ Replace placeholders everywhere: `__KIND__` (Bucket), `__PLURAL__` (buckets),
   base class does that. Put the module defaults in `MODULE_DEFAULTS`
   (`hack/tfschema.py … defaults`) and mirror the module's resource conditions.
   Reference: `python/registry/xrds/bucket/aws.py`.
+- `iam/provider-policy.json` (resource XRDs): every action the providers call, scoped by the
+  `managed-by` tag per AWS's rules in AGENTS.md "Provider IAM". Find which actions honour tag keys
+  with `make iam-check` (it reports conditions an action ignores). Reference:
+  `xrds/cache/iam/provider-policy.json`.
 - `examples/minimal.yaml` (only required fields) and `examples/full.yaml`.
 - Tests per AGENTS.md "Required tests per XRD": `tests/xrds/test_<name>_render.py`,
   `tests/e2e/test_<name>.py`.

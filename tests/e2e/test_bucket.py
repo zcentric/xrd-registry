@@ -53,6 +53,10 @@ def test_minimal_ready(namespace, s3):
     assert xr['status']['arn'] == f'arn:aws:s3:::{namespace}-min'
     pab = s3.get_public_access_block(Bucket=f'{namespace}-min')['PublicAccessBlockConfiguration']
     assert all(pab.values())
+    # provider IAM scopes S3 by this tag (xrds/bucket/iam/provider-policy.json), which needs ABAC on
+    tags = {t['Key']: t['Value'] for t in s3.get_bucket_tagging(Bucket=f'{namespace}-min')['TagSet']}
+    assert tags['managed-by'] == 'crossplane'
+    assert s3.get_bucket_abac(Bucket=f'{namespace}-min')['AbacStatus']['Status'] == 'Enabled'
 
 
 def test_baseline_guardrail_reaches_aws(guarded, s3):

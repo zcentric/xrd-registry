@@ -43,6 +43,7 @@ xrds/<name>/                     # <name> = lowercase kind, e.g. bucket, vpclook
   examples/minimal.yaml          # smallest valid XR
   examples/full.yaml             # exercises most fields
   README.md IAM.md USAGE.md TROUBLESHOOTING.md
+  iam/provider-policy.json       # provider IAM, scoped by the managed-by tag (resource XRDs)
 python/registry/
   core/                          # shared: base.py guardrails.py (Guardrail engine) deletion.py naming.py tags.py datasource.py
   xrds/<name>/__init__.py        # class <Kind>(RegistryComposite)
@@ -265,6 +266,36 @@ function at aws-emulator (`AWS_ENDPOINT_URL`, CA bundle, socat sidecar, hostAlia
 Unit-test lookups with botocore `Stubber` patched into the module's `_client` (see
 `tests/xrds/test_networklookup_render.py`), never against a network.
 
+## Provider IAM
+
+Every resource-owning XRD ships `iam/provider-policy.json`: the AWS permissions its providers
+need, **scoped by the org tag `managed-by=crossplane`**. The base class puts that tag on every
+desired resource, and consumers can't set it. The rules:
+
+- create only with the tag in the request (`aws:RequestTag/managed-by`);
+- modify, delete and retag only resources that carry it (`aws:ResourceTag/managed-by`);
+- Deny statements: the tag can't be removed (`aws:TagKeys`), changed to another value, or
+  added to a resource tagged `managed-by=<other>`;
+- reads (`Describe*`/`Get*`/`List*`) and *using* an existing resource without changing it
+  (a VPC, default parameter group, prefix list) may be unscoped. Every unscoped Allow that
+  changes AWS is listed with its reason in `UNSCOPED` in `tests/test_xrd_consistency.py`,
+  and in IAM.md.
+
+Service-specific facts:
+
+- S3 general-purpose buckets evaluate tag conditions only with ABAC on, so Bucket composes a
+  `BucketAbac` and makes every other setting wait for it.
+- EC2 tag-on-create is scoped with `ec2:CreateAction`.
+- ElastiCache, Logs and S3 have no such key, so a compromised provider could claim
+  *untagged* resources. IAM.md says so, and suggests an SCP.
+- A resource type that cannot be tagged (ElastiCache global datastores) gets its own unscoped
+  statement and a note in IAM.md.
+
+Check a policy with `make iam-check`: `hack/iamcheck.py` matches every action, resource
+and condition key against AWS's published IAM reference. A condition key an action ignores
+silently turns an Allow into a never-allow. aws-emulator does not evaluate IAM, so e2e only
+asserts that the tag (and S3 ABAC) is on the created resources.
+
 ## reference.yaml
 
 Records what each cloud block models. Every input of the reference module appears
@@ -332,7 +363,7 @@ each XRD's TROUBLESHOOTING.md.
 |------|--------------|
 | README.md | what it is, minimal example, resources composed per cloud, the suggested baseline Guardrail in plain words, dependencies |
 | USAGE.md | full field reference (from `reference.yaml`), examples minimal → full, Helm usage, deletionPolicy incl. how to delete a `Retain` resource, status fields |
-| IAM.md | per cloud: provider permissions (actions on which resources), function permissions for lookups |
+| IAM.md | per cloud: each statement of `iam/provider-policy.json`, what it allows and what scopes it, unscopable grants and why, function permissions for lookups |
 | TROUBLESHOOTING.md | failure states and their messages, how to read XR/MR conditions with `kubectl --context orbstack`, emulator gaps |
 
 ## Definition of done (per XRD)
@@ -341,5 +372,6 @@ each XRD's TROUBLESHOOTING.md.
 - [ ] `examples/guardrail-baseline.yaml` written (suggestion for the platform team)
 - [ ] `make test`, `make render XRD=<name>`, `make e2e XRD=<name>` green
 - [ ] four docs written; examples apply cleanly
+- [ ] `iam/provider-policy.json` scoped by `managed-by` (resource XRDs); `make iam-check` clean
 - [ ] `charts/xrd-registry/values.yaml` has `xrds.<name>.enabled`
 - [ ] root `README.md` index lists the XRD

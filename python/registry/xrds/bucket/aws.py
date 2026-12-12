@@ -175,6 +175,11 @@ def compose(c):
             'objectLockEnabled': s['objectLockEnabled'], 'forceDestroy': c.deletion_policy == 'Force'})
     b.metadata.annotations['crossplane.io/external-name'] = bucket_name
     bucket_id = b.status.atProvider.id
+    if not directory:
+        # The platform IAM policy scopes S3 by the bucket's managed-by tag, which S3 evaluates only with
+        # ABAC on (directory buckets always have it): turn it on, and make every other setting wait for it.
+        abac = mr('abac', 'BucketAbac', {'abacStatus': {'status': 'Enabled'}})
+        bucket_id = abac.status.atProvider.bucket
 
     # --- resources that also apply to directory buckets ---------------------------------------
     sse = (s.get('serverSideEncryptionConfiguration') or {}).get('rule')
