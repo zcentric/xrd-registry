@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 # shell: a kubectl/helm/kind command at the start of a statement; python: in an argv list
 sh_cmd='(^[[:space:]]*|[;&|(`]|\$\(|then |do |@)[[:space:]]*(kubectl|helm|kind)[[:space:]]'
 py_cmd='["'"'"'](kubectl|helm|kind)["'"'"'],'
-ok='kubectl["'"'"',]* *(--context|config (current-context|use-context))|helm (--kube-context|repo )|kind (create|delete|load|get)[^#]*--name|kind get clusters'
+ok='helm template|helm["'"'"'], *["'"'"']template|kubectl["'"'"',]* *(--context|config (current-context|use-context))|helm (--kube-context|repo )|kind (create|delete|load|get)[^#]*--name|kind get clusters'
 bad=$( { grep -rnE "$sh_cmd" Makefile hack --include='*.sh' --include=Makefile 2>/dev/null
          grep -rnE "$py_cmd" tests python hack --include='*.py' 2>/dev/null; } \
        | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | grep -vE "$ok" || true)

@@ -1,0 +1,10 @@
+{{- range $name, $cfg := .Values.xrds }}
+{{- if $cfg.enabled }}
+{{- $def := printf "files/xrds/%s/definition.yaml" $name }}
+{{- if not ($.Files.Get $def) }}{{ fail (printf "%s missing: run make chart-sync" $def) }}{{ end }}
+---
+{{ $.Files.Get $def }}
+---
+{{ $.Files.Get (printf "files/xrds/%s/composition.yaml" $name) }}
+{{- end }}
+{{- end }}

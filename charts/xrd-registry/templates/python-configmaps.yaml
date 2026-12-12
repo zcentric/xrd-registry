@@ -1,0 +1,20 @@
+{{- /* One ConfigMap per Python package directory; function-pythonic imports it by the label. */}}
+{{- $pkgs := dict }}
+{{- range $path, $_ := .Files.Glob "files/python/**.py" }}
+{{- $dir := dir $path | trimPrefix "files/python/" }}
+{{- $_ := set $pkgs $dir (append (get $pkgs $dir | default list) $path) }}
+{{- end }}
+{{- range $dir, $files := $pkgs }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pythonic-{{ $dir | replace "/" "-" | replace "_" "-" }}
+  labels:
+    function-pythonic.package: {{ $dir | replace "/" "." | quote }}
+data:
+  {{- range $files }}
+  {{ base . }}: |
+{{ $.Files.Get . | indent 4 }}
+  {{- end }}
+{{- end }}

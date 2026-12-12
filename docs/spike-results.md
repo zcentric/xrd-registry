@@ -54,5 +54,5 @@ Deleting the MRs deleted them in the emulator.
 - `function-pythonic render xr.yaml composition.yaml --python-path DIR
   --required-resources F --observed-resources F` renders locally.
 
-Not yet verified on the cluster: required resources selecting a cluster-scoped XR kind
-with no name (all Guardrails) — checked when the Guardrail XRD is installed.
+Verified on the cluster (Crossplane 2.5.0): `labels={}` (empty matchLabels) returns every object
+of the kind, cluster-scoped kinds included; ConfigMap packages load as `registry.*`.

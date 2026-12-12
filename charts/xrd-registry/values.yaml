@@ -1,0 +1,13 @@
+# Toggle each XRD. Guardrail should stay on: other XRDs read Guardrails.
+xrds:
+  guardrail:
+    enabled: true
+
+function:
+  package: xpkg.crossplane.io/crossplane-contrib/function-pythonic:v0.7.1
+  # Name of the DeploymentRuntimeConfig the Function uses.
+  runtimeConfigName: function-pythonic
+  # Create that DeploymentRuntimeConfig (+ ServiceAccount RBAC for ConfigMap packages).
+  # Set false to bring your own (it must pass --packages-configmaps).
+  createRuntimeConfig: true
+  extraArgs: []

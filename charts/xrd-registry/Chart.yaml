@@ -1,0 +1,6 @@
+apiVersion: v2
+name: xrd-registry
+description: Crossplane v2 XRD registry (platform.zcentric.com) composed by function-pythonic
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
