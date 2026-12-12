@@ -5,6 +5,7 @@ required-resource requests from `cluster` the way Crossplane does (name match, o
 match where an empty label set selects everything), looping until requirements settle.
 """
 import asyncio
+import base64
 
 from crossplane.pythonic.function import FunctionRunner
 from crossplane.pythonic.proto.v1 import run_function_pb2 as fnv1
@@ -26,16 +27,19 @@ def _matches(sel: dict, obj: dict) -> bool:
 
 
 def run(xr: dict, composite: str, observed: dict | None = None, cluster: list | None = None,
-        bootstrap: dict | None = None) -> dict:
+        bootstrap: dict | None = None, connections: dict | None = None) -> dict:
     """Returns {'xr': desired composite, 'resources': {name: obj}, 'results': [...], 'requirements': {...},
-    'passes': n}. `bootstrap` = requirements from an earlier reconcile, answered before the first
+    'passes': n}. `connections` = {resource name: {key: str}}, the observed resources' connection
+    details (what a provider wrote to its connection Secret). `bootstrap` = requirements from an earlier reconcile, answered before the first
     call (Crossplane does this from the second reconcile on)."""
     request = {
         'meta': {'tag': 'test'},
         'input': {'apiVersion': 'pythonic.fn.crossplane.io/v1alpha1', 'kind': 'Composite',
                   'composite': composite, 'step': 'compose'},
         'observed': {'composite': {'resource': xr},
-                     'resources': {k: {'resource': v} for k, v in (observed or {}).items()}},
+                     'resources': {k: {'resource': v, 'connectionDetails': {
+                         ck: base64.b64encode(cv.encode()).decode() for ck, cv in (connections or {}).get(k, {}).items()}}
+                         for k, v in (observed or {}).items()}},
     }
     runner = FunctionRunner()
     asked = None

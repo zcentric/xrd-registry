@@ -187,3 +187,22 @@ def _gcp(eff: dict) -> list[tuple]:
 
 def entries(eff: dict) -> list[tuple]:
     return {'aws': _aws, 'gcp': _gcp}[eff['provider']](eff)
+
+
+def connection(engine: str, region: str, tls: bool, endpoint: dict | None, reader: dict | None,
+               token: str | None = None, ca_cert: str | None = None) -> dict:
+    """The app-facing connection Secret keys, the same on every cloud (USAGE.md "Connection Secret")."""
+    from urllib.parse import quote
+    endpoint, reader = endpoint or {}, reader or {}
+    whole = lambda p: int(p) if isinstance(p, float) and p.is_integer() else p  # noqa: E731  (JSON numbers arrive as floats)
+    host, port = endpoint.get('address'), whole(endpoint.get('port'))
+    url = None
+    if host:
+        if engine == 'memcached':
+            url = f'memcached://{host}:{port}'
+        else:
+            auth = f':{quote(token, safe="")}@' if token else ''
+            url = f'{"rediss" if tls else "redis"}://{auth}{host}:{port}'
+    return {'CACHE_HOST': host, 'CACHE_PORT': port, 'CACHE_READER_HOST': reader.get('address'),
+            'CACHE_READER_PORT': whole(reader.get('port')), 'CACHE_ENGINE': engine, 'CACHE_REGION': region,
+            'CACHE_TLS': tls, 'CACHE_AUTH_TOKEN': token, 'CACHE_CA_CERT': ca_cert, 'CACHE_URL': url}

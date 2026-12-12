@@ -6,7 +6,7 @@ import uuid
 import pytest
 import yaml
 
-from conftest import K, apply, condition, get, kubectl, wait_for
+from conftest import K, apply, condition, get, kubectl, secret_data, wait_for
 
 pytestmark = pytest.mark.e2e
 CACHE, LOOKUP = 'cache.platform.zcentric.com', 'networklookup.platform.zcentric.com'
@@ -87,6 +87,9 @@ def test_cache_waits_for_network_then_builds(namespace, vpc, aws):
     apply(lookup(namespace, vpc['tag']))
     xr = ready(CACHE, 'c', namespace)
     assert xr['status']['aws']['replicationGroupPrimaryEndpointAddress']
+    conn = secret_data('c-connection', namespace)  # what the app reads
+    assert conn['CACHE_HOST'] == xr['status']['endpoint']['address'] and conn['CACHE_PORT'] == '6379'
+    assert conn['CACHE_TLS'] == 'true' and conn['CACHE_URL'].startswith('rediss://')
     assert xr['status']['endpoint']['address'] == xr['status']['aws']['replicationGroupPrimaryEndpointAddress']
     rg = replication_group(aws, name)
     assert rg['AtRestEncryptionEnabled'] and rg['TransitEncryptionEnabled']
@@ -120,6 +123,18 @@ def test_guardrail_rejects_plaintext_mode(namespace, vpc, aws):
         assert replication_group(aws, name) is None
     finally:
         kubectl('delete', 'guardrail.platform.zcentric.com', namespace, check=False)
+
+
+def test_auth_token_copied_to_connection_secret(namespace, vpc):
+    apply({'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {'name': 'tok', 'namespace': namespace},
+           'stringData': {'token': 'a-long-enough-auth-token-123'}})
+    apply(lookup(namespace, vpc['tag']))
+    apply(cache(namespace, aws_name('auth'), aws={'nodeType': 'cache.t4g.micro',
+                                                  'authTokenSecretRef': {'name': 'tok', 'key': 'token'}}))
+    ready(CACHE, 'c', namespace)
+    conn = secret_data('c-connection', namespace)
+    assert conn['CACHE_AUTH_TOKEN'] == 'a-long-enough-auth-token-123'
+    assert conn['CACHE_URL'].startswith('rediss://:a-long-enough-auth-token-123@')
 
 
 @pytest.mark.parametrize('policy,kept', [('Retain', True), ('Force', False)])

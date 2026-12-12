@@ -1,4 +1,5 @@
 """RegistryComposite: everything every XRD shares. See AGENTS.md "Composition pattern"."""
+import base64
 import json
 import os
 
@@ -114,10 +115,36 @@ class RegistryComposite(BaseComposite):
         for name, observed in self.request.observed.resources:
             o = plain(observed.resource) or {}
             meta = o.get('metadata') or {}
+            # everything but status: a Secret's data/type would be dropped (and wiped by apply) otherwise
             self.resources[name] = {
-                'apiVersion': o.get('apiVersion'), 'kind': o.get('kind'),
-                'metadata': {k: meta[k] for k in ('name', 'labels', 'annotations') if k in meta},
-                'spec': o.get('spec') or {}}
+                **{k: v for k, v in o.items() if k not in ('metadata', 'status')},
+                'metadata': {k: meta[k] for k in ('name', 'labels', 'annotations') if k in meta}}
+
+    CONNECTION_RESOURCE = 'connection-secret'
+
+    def publish_connection(self, values: dict, required: tuple = ()):
+        """Compose the app-facing connection Secret (spec.writeConnectionSecretToRef.name, default
+        `<metadata.name>-connection`). It first appears once every `required` key has a value (a pod
+        using it waits until then instead of starting half-configured). Keys missing later (None) keep
+        their last published value, so an endpoint the provider briefly stops reporting stays."""
+        previous = (plain(self.request.observed.resources[self.CONNECTION_RESOURCE].resource) or {}).get('data') or {} \
+            if self.CONNECTION_RESOURCE in self.request.observed.resources else {}
+        if not previous and any(values.get(k) in (None, '') for k in required):
+            return
+        data = {k: base64.b64decode(v).decode() for k, v in previous.items()}
+        data.update({k: str(v).lower() if isinstance(v, bool) else str(v) for k, v in values.items() if v not in (None, '')})
+        if not data:
+            return
+        ref = (plain(self.spec.writeConnectionSecretToRef) or {}).get('name')
+        self.connectionSecret = {'name': ref or f'{self.xr_name}-connection', 'resourceName': self.CONNECTION_RESOURCE}
+        for key, value in sorted(data.items()):
+            self.connection[key] = value
+
+    def secret_value(self, name: str, key: str) -> str | None:
+        """A key of a Secret in this XR's namespace (e.g. a token the consumer created), or None."""
+        found = self.requireds[f'secret-{name}']('Secret', 'v1', namespace=self.xr_namespace, name=name)
+        data = (plain(found[0].observed) or {}).get('data') or {} if len(found) else {}
+        return base64.b64decode(data[key]).decode() if key in data else None
 
     def setting(self, key: str) -> str | None:
         """A value from the registry settings ConfigMap (chart values), or None."""

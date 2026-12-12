@@ -64,6 +64,13 @@ spec:
                 x-kubernetes-validations:
                 - rule: '!(''managed-by'' in self) && !(''xr-namespace'' in self) && !(''xr-name'' in self)'
                   message: managed-by, xr-namespace and xr-name are platform tags and cannot be set
+              writeConnectionSecretToRef:
+                type: object
+                description: 'Secret the composition writes for apps: BUCKET_NAME, BUCKET_REGION, BUCKET_ARN, BUCKET_URL, BUCKET_ENDPOINT. Default name: <metadata.name>-connection.'
+                properties:
+                  name:
+                    type: string
+                    pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
               deletionPolicy:
                 type: string
                 description: 'Delete: removed with the XR. Retain (default): protected, left in the cloud. Force: removed, bypassing protection (data loss).'

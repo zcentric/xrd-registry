@@ -30,6 +30,12 @@ Each MR below is created only when the fields that drive it are set, exactly as 
 
 The bucket is created first, then `BucketAbac`; every other resource waits until ABAC is on.
 
+## Connecting an app
+
+Once the bucket exists, apps read the Secret `<metadata.name>-connection`: `BUCKET_NAME`,
+`BUCKET_REGION`, `BUCKET_ARN`, `BUCKET_URL`, `BUCKET_ENDPOINT`. It holds no credentials; the
+app's own role gets bucket access. See USAGE.md "Connection Secret".
+
 ## Guardrails
 
 The platform team decides policy by deploying `Guardrail` resources (see the root

@@ -6,7 +6,7 @@ import pytest
 import yaml
 from botocore.exceptions import ClientError
 
-from conftest import apply, condition, get, kubectl, wait_for
+from conftest import apply, condition, get, kubectl, secret_data, wait_for
 
 pytestmark = pytest.mark.e2e
 EX = Path('xrds/bucket/examples')
@@ -57,6 +57,9 @@ def test_minimal_ready(namespace, s3):
     tags = {t['Key']: t['Value'] for t in s3.get_bucket_tagging(Bucket=f'{namespace}-min')['TagSet']}
     assert tags['managed-by'] == 'crossplane'
     assert s3.get_bucket_abac(Bucket=f'{namespace}-min')['AbacStatus']['Status'] == 'Enabled'
+    conn = secret_data('b-connection', namespace)  # what the app reads
+    assert conn['BUCKET_NAME'] == f'{namespace}-min' and conn['BUCKET_URL'] == f's3://{namespace}-min'
+    assert conn['BUCKET_REGION'] == 'us-east-1' and conn['BUCKET_ARN'] == xr['status']['arn']
 
 
 def test_baseline_guardrail_reaches_aws(guarded, s3):

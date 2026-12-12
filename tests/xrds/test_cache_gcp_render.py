@@ -53,7 +53,7 @@ def test_minimal_redis_instance():
     assert fp['readReplicasMode'] == 'READ_REPLICAS_DISABLED' and fp['deletionProtection'] is True  # Retain
     assert fp['labels'] == {'managed-by': 'crossplane', 'xr-namespace': 'default', 'xr-name': 'sessions-gcp'}
     assert r['spec']['managementPolicies'] == ['Observe', 'Create', 'Update', 'LateInitialize']
-    assert 'writeConnectionSecretToRef' not in r['spec']
+    assert r['spec']['writeConnectionSecretToRef'] == {'name': 'sessions-gcp-gcp-instance'}  # AUTH string + CA, internal
 
 
 @pytest.mark.parametrize('engine,cluster_mode,api,kind', [
@@ -133,9 +133,55 @@ def test_baseline_guardrail_binds_gcp():
     assert 'not supported' in fatal(render(xr({}, engine='memcached'), cluster=CLUSTER + [g]))[0]  # no TLS on memcache
 
 
-def test_auth_string_goes_to_a_connection_secret():
-    r = only(render(xr({'redis': {'authEnabled': True}})))
-    assert r['spec']['writeConnectionSecretToRef'] == {'name': 'sessions-gcp-auth'}
+def secret(out):
+    import base64
+    sec = out['resources']['connection-secret']
+    return sec['metadata']['name'], {k: base64.b64decode(v).decode() for k, v in sec['data'].items()}
+
+
+def test_connection_secret_has_auth_string_and_ca():
+    x = xr({'redis': {'authEnabled': True}}, engineVersion='7.2')
+    first = render(x)
+    assert 'connection-secret' not in first['resources']  # no host yet: no Secret, pods wait for it
+    observed = {'instance': {**first['resources']['instance'], 'status': {'atProvider': {
+        'host': '10.0.0.3', 'port': 6378, 'readEndpoint': '10.0.0.4', 'readEndpointPort': 6378}}}}
+    out = run(x, CACHE, observed=observed, cluster=CLUSTER,
+              connections={'instance': {'attribute.auth_string': 'p@ss/word', 'server_ca_certs_0_cert': '-----BEGIN CERT'}})
+    name, data = secret(out)
+    assert name == 'sessions-gcp-connection'
+    assert data == {'CACHE_HOST': '10.0.0.3', 'CACHE_PORT': '6378', 'CACHE_READER_HOST': '10.0.0.4',
+                    'CACHE_READER_PORT': '6378', 'CACHE_ENGINE': 'redis', 'CACHE_REGION': 'us-central1',
+                    'CACHE_TLS': 'true', 'CACHE_AUTH_TOKEN': 'p@ss/word', 'CACHE_CA_CERT': '-----BEGIN CERT',
+                    'CACHE_URL': 'rediss://:p%40ss%2Fword@10.0.0.3:6378'}
+    assert 'authString' not in str(out['xr']['status'])  # never in status
+
+
+def test_connection_secret_memcache_and_valkey():
+    first = render(xr({}, engine='memcached'))
+    observed = {'instance': {**first['resources']['instance'], 'status': {'atProvider': {'discoveryEndpoint': '10.0.0.9:11211'}}}}
+    _, data = secret(run(xr({}, engine='memcached'), CACHE, observed=observed, cluster=CLUSTER))
+    assert data['CACHE_URL'] == 'memcached://10.0.0.9:11211' and data['CACHE_TLS'] == 'false' and data['CACHE_ENGINE'] == 'memcached'
+    first = render(example('gcp-full'))
+    observed = {'instance': {**first['resources']['instance'], 'status': {'atProvider': {
+        'discoveryEndpoints': [{'address': '10.0.1.1', 'port': 6379}]}}}}
+    name, data = secret(run(example('gcp-full'), CACHE, observed=observed, cluster=CLUSTER))
+    assert data['CACHE_URL'] == 'rediss://10.0.1.1:6379' and data['CACHE_REGION'] == 'us-central1' and data['CACHE_ENGINE'] == 'valkey'
+    assert 'CACHE_AUTH_TOKEN' not in data  # IAM auth: no token
+
+
+def test_connection_secret_name_and_kept_values():
+    x = xr({}, writeConnectionSecretToRef={'name': 'redis-env'})
+    first = render(x)
+    live = {'instance': {**first['resources']['instance'], 'status': {'atProvider': {'host': '10.0.0.3', 'port': 6379}}}}
+    out = run(x, CACHE, observed=live, cluster=CLUSTER)
+    assert secret(out)[0] == 'redis-env'
+    # the provider stops reporting the host for a pass: the Secret keeps it
+    again = run(x, CACHE, observed={**live, 'instance': first['resources']['instance'],
+                                    'connection-secret': out['resources']['connection-secret']}, cluster=CLUSTER)
+    assert secret(again)[1]['CACHE_HOST'] == '10.0.0.3'
+    # dependency lost: the Secret is kept with its data
+    gone = run(x, CACHE, observed={**live, 'connection-secret': out['resources']['connection-secret']}, cluster=[NS, SETTINGS])
+    assert secret(gone)[1]['CACHE_HOST'] == '10.0.0.3'
 
 
 def test_service_connection_policies():

@@ -135,6 +135,16 @@ its own field for it too. The XRD's `common.py` maps root → cloud
 Example: Cache (`python/registry/xrds/cache/common.py`); design in
 `docs/superpowers/specs/2026-12-12-cache-common-fields-design.md`.
 
+### Connection Secret
+
+Every resource XRD gives apps one Secret, `<metadata.name>-connection` (overridable with
+`spec.writeConnectionSecretToRef.name`), via `self.publish_connection(values, required=…)`.
+Keys are `<KIND>_<THING>` in upper case, the same on every cloud (`CACHE_HOST`, `BUCKET_NAME`),
+so charts use `envFrom`. It is written once the `required` keys are known, keeps a key's last
+value when the provider briefly stops reporting it, and holds credentials only when the service
+uses them (a cache AUTH token, copied with `self.secret_value(name, key)`; never cloud keys: apps
+use their own role). Secrets never go in status.
+
 ### deletionPolicy
 
 | Value | While it lives | On XR delete |
@@ -190,7 +200,8 @@ dict), `self.cloud_spec` (`effective[provider]`), `self.deletion_policy`, `self.
 e.g. `awsAccountId`, `awsPartition`, `gcpProject`; None when unset); `self.observed_status` (the XR's
 current status, plain dict); `self.requirements_pending` (True on the pass where
 function-pythonic is still fetching required resources: data sources skip cloud calls then);
-`self.require(kind, name)` (see Data sources and dependencies). The base class sets
+`self.require(kind, name)` (see Data sources and dependencies). `self.publish_connection(values, required)` and
+`self.secret_value(name, key)` (see Connection Secret). The base class sets
 `managementPolicies` and `providerConfigRef` on every `*.m.upbound.io` resource.
 
 Cloud code rejects spec combinations the schema can't express by raising `ValueError`;

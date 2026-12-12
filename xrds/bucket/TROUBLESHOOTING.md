@@ -13,6 +13,11 @@ $K describe <mr-kind> <mr> -n <ns>                       # provider error from A
 `buckets` alone is ambiguous: the provider's `buckets.s3.aws.m.upbound.io` has the same
 short name. Use the full name.
 
+## Connection Secret
+
+No `<name>-connection` Secret: it is written once the bucket exists. Check `READY` and
+`status.arn`.
+
 ## Common states
 
 | Message / condition | Cause | Fix |

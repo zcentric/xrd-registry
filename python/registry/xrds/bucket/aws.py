@@ -3,6 +3,8 @@
 c.cloud_spec already has Guardrail defaults/locks applied. managementPolicies and
 providerConfigRef are applied by RegistryComposite afterwards.
 """
+from registry.core.base import plain
+
 from . import policy
 
 API = 's3.aws.m.upbound.io/v1beta1'
@@ -328,3 +330,8 @@ def compose(c):
     for field in ('arn', 'bucketDomainName', 'bucketRegionalDomainName'):
         if obs[field]:
             c.status[field] = obs[field]
+
+    # the app-facing connection Secret, written once the bucket exists. No credentials: apps use their own role.
+    c.publish_connection({'BUCKET_NAME': bucket_name, 'BUCKET_REGION': region,
+                          'BUCKET_ARN': plain(obs.arn) and arn, 'BUCKET_URL': f's3://{bucket_name}',
+                          'BUCKET_ENDPOINT': plain(obs.bucketRegionalDomainName)}, required=('BUCKET_ARN',))

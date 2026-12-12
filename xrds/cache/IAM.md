@@ -73,6 +73,12 @@ Grant only the roles for the products your Guardrails allow.
   `<metadata.name>-auth`; restrict who can read Secrets in the namespace.
 - Not checked against real GCP: there is no GCP emulator. GCP is covered by render tests only.
 
+## Connection Secret
+
+Crossplane reads the Secret `aws.authTokenSecretRef` names (in the XR's namespace) to copy the
+token into the connection Secret; Crossplane's own role already allows that. Anyone who can read
+Secrets in the namespace can read the token from either Secret, so keep that to the app.
+
 ## Function permissions
 
 None for Cache itself.

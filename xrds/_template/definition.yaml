@@ -51,6 +51,13 @@ spec:
                 - rule: "!('managed-by' in self) && !('xr-namespace' in self) && !('xr-name' in self)"
                   message: "managed-by, xr-namespace and xr-name are platform tags and cannot be set" 
               # remove deletionPolicy for data-source XRDs
+              writeConnectionSecretToRef:
+                type: object
+                description: 'Secret the composition writes for apps (keys in USAGE.md). Default name: <metadata.name>-connection.'
+                properties:
+                  name:
+                    type: string
+                    pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
               deletionPolicy:
                 type: string
                 # No schema default: an unset value lets a Guardrail's default apply (fallback Retain).

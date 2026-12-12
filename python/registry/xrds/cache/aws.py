@@ -5,6 +5,8 @@ providerConfigRef are applied by RegistryComposite afterwards.
 """
 from registry.core.tags import org_tags
 
+from . import common
+
 EC = 'elasticache.aws.m.upbound.io/v1beta1'
 EC2 = 'ec2.aws.m.upbound.io/v1beta1'
 LOGS = 'cloudwatchlogs.aws.m.upbound.io/v1beta1'
@@ -261,7 +263,10 @@ def compose(c):
                 log_delivery(cl)
             wire(cl)
 
-    _publish_status(c, rg, sg, sn, pg, log_groups, port)
+    endpoint, reader = _publish_status(c, rg, sg, sn, pg, log_groups, port)
+    ref = s.get('authTokenSecretRef')
+    token = c.secret_value(ref['name'], ref['key']) if ref else None
+    c.publish_connection(common.connection(engine, region, s['transitEncryptionEnabled'], endpoint, reader, token), required=('CACHE_HOST',))
 
 
 def _publish_status(c, rg, sg, sn, pg, log_groups, port):
@@ -297,11 +302,14 @@ def _publish_status(c, rg, sg, sn, pg, log_groups, port):
     # the portable endpoints (status.endpoint/readerEndpoint), same paths on every cloud
     address = (out.get('replicationGroupConfigurationEndpointAddress') or out.get('replicationGroupPrimaryEndpointAddress')
                or out.get('clusterAddress'))
-    if address:
-        c.status.endpoint = {'address': address, 'port': out.get('replicationGroupPort') or port}
-    if out.get('replicationGroupReaderEndpointAddress'):
-        c.status.readerEndpoint = {'address': out['replicationGroupReaderEndpointAddress'],
-                                   'port': out.get('replicationGroupPort') or port}
+    endpoint = {'address': address, 'port': out.get('replicationGroupPort') or port} if address else None
+    reader = ({'address': out['replicationGroupReaderEndpointAddress'], 'port': out.get('replicationGroupPort') or port}
+              if out.get('replicationGroupReaderEndpointAddress') else None)
+    if endpoint:
+        c.status.endpoint = endpoint
+    if reader:
+        c.status.readerEndpoint = reader
+    return endpoint, reader
     for key, lg in log_groups.items():
         if lg.observed.status.atProvider.arn:
             c.status.aws.cloudwatchLogGroups[key] = lg.observed.status.atProvider.arn

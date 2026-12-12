@@ -63,7 +63,7 @@ def test_minimal_first_render_only_bucket():
 def test_minimal_module_defaults_once_bucket_exists():
     out = render(example('minimal'))
     assert not fatal(out)
-    assert set(out['resources']) == {'bucket', 'abac', 'public-access-block'}
+    assert set(out['resources']) == {'bucket', 'abac', 'public-access-block', 'connection-secret'}
     pab = fp(out, 'public-access-block')
     assert pab['bucket'] == 'example-assets'
     assert all(pab[k] for k in ('blockPublicAcls', 'blockPublicPolicy', 'ignorePublicAcls', 'restrictPublicBuckets'))
@@ -74,7 +74,7 @@ def test_abac_enabled_before_other_settings():
     # S3 evaluates bucket-tag IAM conditions only once ABAC is on, so settings wait for it.
     out = run(example('minimal'), BUCKET, observed=observed_bucket(abac=False), cluster=CLUSTER)
     assert not fatal(out)
-    assert set(out['resources']) == {'bucket', 'abac'}
+    assert set(out['resources']) == {'bucket', 'abac', 'connection-secret'}
     assert fp(out, 'abac') == {'region': 'us-east-1', 'bucket': 'example-assets', 'abacStatus': {'status': 'Enabled'}}
 
 
@@ -190,3 +190,16 @@ def test_grants_and_replication_shapes():
     assert r['filter'] == {'and': {'prefix': 'a/', 'tags': {'x': 'y'}}}
     assert r['destination']['replicationTime'] == {'status': 'Enabled', 'time': {'minutes': 15}}
     assert r['destination']['metrics'] == {'status': 'Disabled', 'eventThreshold': {'minutes': 15}}
+
+
+def test_connection_secret_once_the_bucket_exists():
+    import base64
+    assert 'connection-secret' not in render(example('minimal'), live=False)['resources']
+    x = example('minimal')
+    obs = observed_bucket(x['spec']['name'])
+    obs['bucket']['status']['atProvider']['bucketRegionalDomainName'] = 'example-assets.s3.us-east-1.amazonaws.com'
+    sec = run(x, BUCKET, observed=obs, cluster=CLUSTER)['resources']['connection-secret']
+    assert sec['kind'] == 'Secret' and sec['metadata']['name'] == f"{x['metadata']['name']}-connection"
+    assert {k: base64.b64decode(v).decode() for k, v in sec['data'].items()} == {
+        'BUCKET_NAME': 'example-assets', 'BUCKET_REGION': 'us-east-1', 'BUCKET_ARN': 'arn:aws:s3:::example-assets',
+        'BUCKET_URL': 's3://example-assets', 'BUCKET_ENDPOINT': 'example-assets.s3.us-east-1.amazonaws.com'}

@@ -8,6 +8,7 @@
 | `spec.provider` | yes | | `aws` or `gcp`. Immutable. Needs the matching `spec.aws` / `spec.gcp` block (it may be `{}`). |
 | `spec.tags` | no | `{}` | AWS tags / GCP labels on every resource. The platform sets `managed-by`, `xr-namespace` and `xr-name`; setting them yourself is rejected. |
 | `spec.deletionPolicy` | no | Guardrail default, else `Retain` | See [Deletion](#deletion). |
+| `spec.writeConnectionSecretToRef.name` | no | `<metadata.name>-connection` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
 
 ## Root fields: the same on every cloud
 
@@ -447,6 +448,33 @@ cache:
 
 The `NetworkLookup` is usually created once per namespace by the platform team, or by the
 app chart if the app owns it.
+
+## Connection Secret
+
+Once the cache has an endpoint, the composition writes a Secret for the app, in the XR's
+namespace: `<metadata.name>-connection`, or `spec.writeConnectionSecretToRef.name`. The keys are
+the same on every cloud, so an app chart works unchanged on AWS and GCP:
+
+| Key | Value |
+|-----|-------|
+| `CACHE_HOST`, `CACHE_PORT` | `status.endpoint`: primary / configuration / discovery endpoint |
+| `CACHE_READER_HOST`, `CACHE_READER_PORT` | `status.readerEndpoint`, when there is one |
+| `CACHE_ENGINE` | `redis`, `valkey` or `memcached` |
+| `CACHE_REGION` | region |
+| `CACHE_TLS` | `true` / `false`: whether clients must use TLS |
+| `CACHE_AUTH_TOKEN` | the AUTH token: copied from `aws.authTokenSecretRef` on AWS; the string Google generates with `gcp.redis.authEnabled`. Absent without AUTH (and with GCP IAM auth) |
+| `CACHE_CA_CERT` | GCP Redis: the server CA certificate, needed to verify TLS. AWS uses public CAs |
+| `CACHE_URL` | `rediss://:<token>@host:port` (`redis://` without TLS, no `:<token>@` without AUTH; the token is URL-encoded); `memcached://host:port` |
+
+Until the endpoint exists there is no Secret, so a pod that uses it waits instead of starting
+half-configured. A key the provider stops reporting for a moment keeps its last value. The
+token is copied, so rotate it by changing the source Secret: the connection Secret follows on
+the next reconcile, within about a minute. It never appears in the XR's status.
+
+```yaml
+envFrom:
+- secretRef: { name: sessions-connection }
+```
 
 ## Deletion
 

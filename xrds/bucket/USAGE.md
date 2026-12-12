@@ -8,6 +8,7 @@
 | `spec.provider` | yes | | `aws`. Immutable. |
 | `spec.tags` | no | `{}` | Tags on the bucket. `managed-by`, `xr-namespace`, `xr-name` are set by the platform; setting them is rejected. |
 | `spec.deletionPolicy` | no | Guardrail default, else `Retain` | See [Deletion](#deletion). |
+| `spec.writeConnectionSecretToRef.name` | no | `<metadata.name>-connection` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
 
 ## `spec.aws`
 
@@ -215,6 +216,28 @@ bucket:
       enabled: true
       filter: { prefix: tmp/ }
       expiration: { days: 7 }
+```
+
+## Connection Secret
+
+Once the bucket exists, the composition writes a Secret for the app, in the XR's namespace:
+`<metadata.name>-connection`, or `spec.writeConnectionSecretToRef.name`. Use it with `envFrom`.
+
+| Key | Value |
+|-----|-------|
+| `BUCKET_NAME` | bucket name |
+| `BUCKET_REGION` | region |
+| `BUCKET_ARN` | ARN |
+| `BUCKET_URL` | `s3://<name>` |
+| `BUCKET_ENDPOINT` | regional domain name, e.g. `<name>.s3.us-east-1.amazonaws.com` (general-purpose buckets) |
+
+It holds no credentials: give the app's own role (IRSA, Pod Identity) access to the bucket.
+Until the bucket exists there is no Secret, so a pod that uses it waits instead of starting
+without a bucket name.
+
+```yaml
+envFrom:
+- secretRef: { name: assets-connection }
 ```
 
 ## Deletion

@@ -8,6 +8,7 @@
 | `spec.provider` | yes | | `aws`. Immutable. |
 | `spec.tags` | no | `{}` | Tags/labels. `managed-by`, `xr-namespace`, `xr-name` are set by the platform and always win. |
 | `spec.deletionPolicy` | no | `Retain` | See [Deletion](#deletion). |
+| `spec.writeConnectionSecretToRef.name` | no | `<metadata.name>-connection` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
 
 ## `spec.aws`
 
@@ -36,6 +37,10 @@ spec:
   provider: {{ .Values.__NAME__.provider | default "aws" }}
   aws: {{- toYaml .Values.__NAME__.aws | nindent 4 }}
 ```
+
+## Connection Secret
+
+Keys the composition writes to `<metadata.name>-connection` for apps (`c.publish_connection`).
 
 ## Deletion
 

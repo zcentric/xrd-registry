@@ -28,6 +28,13 @@ def get(kind, name, ns=None):
     return json.loads(out.stdout) if out.returncode == 0 else None
 
 
+def secret_data(name, ns, timeout=120):
+    """A Secret's data, decoded, once it exists."""
+    import base64
+    obj = wait_for(lambda: get('secret', name, ns), timeout=timeout, what=f'Secret {ns}/{name}')
+    return {k: base64.b64decode(v).decode() for k, v in (obj.get('data') or {}).items()}
+
+
 def condition(obj, ctype):
     return next((c for c in (obj or {}).get('status', {}).get('conditions', []) if c['type'] == ctype), {})
 

@@ -41,6 +41,12 @@ def _strings(m):
     return {k: str(v).lower() if isinstance(v, bool) else str(v) for k, v in (m or {}).items()} or None
 
 
+def _text(v) -> str:
+    """A connection detail value (bytes, possibly wrapped by function-pythonic) as text."""
+    raw = v if isinstance(v, (bytes, str)) else getattr(v, '_value', v)
+    return raw.decode() if isinstance(raw, bytes) else str(raw)
+
+
 def _start(h=None, m=None, s=None, n=None):
     """MR startTime; the cluster/valkey modules take the parts as strings."""
     return {k: None if v is None else int(v) for k, v in (('hours', h), ('minutes', m), ('seconds', s), ('nanos', n))}
@@ -109,8 +115,9 @@ def compose(c):
                 {'day': mp['day'], 'startTime': _start_of(mp['startTime'])}]},
             'persistenceConfig': s.get('persistenceConfig'),
             'deletionProtection': retain})
-        if s['authEnabled']:  # the generated AUTH string is a secret: connection secret, never status
-            r.spec.writeConnectionSecretToRef = {'name': f'{c.xr_name}-auth'}
+        # the provider's connection details carry the generated AUTH string and the server CA: they reach
+        # the app through the connection Secret, never the status
+        r.spec.writeConnectionSecretToRef = {'name': f'{c.xr_name}-gcp-instance'}
 
     elif p == 'memcache':
         mp = s.get('maintenancePolicy')
@@ -188,7 +195,17 @@ def compose(c):
         s = {**s, 'networkName': network, 'networkProject': network_project}
         _policies(c, s, mr, 'gcp-memorystore', s.get('location'), network_project)
 
-    _publish_status(c, p, r)
+    endpoint, reader = _publish_status(c, p, r)
+    observed = c.request.observed.resources
+    details = {str(k): _text(v) for k, v in observed['instance'].connection_details} \
+        if p == 'redis' and 'instance' in observed else {}
+    tls = s['transitEncryptionMode'] not in ('DISABLED', 'TRANSIT_ENCRYPTION_MODE_DISABLED', 'TRANSIT_ENCRYPTION_DISABLED') \
+        if p != 'memcache' else False
+    engine = {'memcache': 'memcached', 'valkey': 'valkey'}.get(p, 'redis')
+    region = s.get('location') if p == 'valkey' else s.get('region')
+    c.publish_connection(common.connection(engine, region, tls, endpoint, reader,
+                                           details.get('attribute.auth_string') or None,
+                                           details.get('server_ca_certs_0_cert') or None), required=('CACHE_HOST',))
 
 
 def _policies(c, s, mr, service_class, region, project):
@@ -233,7 +250,10 @@ def _publish_status(c, product, r):
     for key, value in out.items():
         if value not in (None, [], {}):
             c.status.gcp[key] = value
+    endpoint = endpoint and {k: v for k, v in endpoint.items() if v is not None}
+    reader = reader and {k: v for k, v in reader.items() if v is not None}
     if endpoint:
-        c.status.endpoint = {k: v for k, v in endpoint.items() if v is not None}
+        c.status.endpoint = endpoint
     if reader:
-        c.status.readerEndpoint = {k: v for k, v in reader.items() if v is not None}
+        c.status.readerEndpoint = reader
+    return endpoint, reader
