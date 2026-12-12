@@ -1,0 +1,10 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: __KIND__
+metadata:
+  name: example
+  namespace: default
+spec:
+  name: example-__NAME__
+  provider: aws
+  aws:
+    region: us-east-1

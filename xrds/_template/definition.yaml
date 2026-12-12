@@ -1,0 +1,72 @@
+# Template — copied by the new-xrd skill. Placeholders: __KIND__ __PLURAL__ __NAME__.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: __PLURAL__.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Namespaced
+  names:
+    kind: __KIND__
+    plural: __PLURAL__
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - { name: NAME, type: string, jsonPath: .spec.name }
+    - { name: PROVIDER, type: string, jsonPath: .spec.provider }
+    - { name: MESSAGE, type: string, jsonPath: .status.message }
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required: [name, provider]
+            x-kubernetes-validations:
+            # one rule per implemented cloud
+            - rule: "self.provider != 'aws' || has(self.aws)"
+              message: "spec.aws is required when provider is aws"
+            # Forbidden guardrails go here, e.g.:
+            # - rule: "!has(self.aws.acl) || !(self.aws.acl in ['public-read','public-read-write'])"
+            #   message: "public ACLs are not allowed (platform guardrail)"
+            properties:
+              # ---- shared fields (same meaning on every cloud) ----
+              name:
+                type: string
+                description: Name given to every composed resource.
+                pattern: '^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$'
+                maxLength: 63
+                x-kubernetes-validations:
+                - { rule: "self == oldSelf", message: "name is immutable" }
+              provider:
+                type: string
+                description: Cloud to build in.
+                enum: [aws]
+                x-kubernetes-validations:
+                - { rule: "self == oldSelf", message: "provider is immutable" }
+              tags:
+                type: object
+                description: Tags (AWS) / labels (GCP). Org tags managed-by, xr-namespace, xr-name always win.
+                additionalProperties: { type: string }
+              # remove deletionPolicy for data-source XRDs
+              deletionPolicy:
+                type: string
+                description: "Delete: removed with the XR. Retain: protected, left in the cloud. Force: removed, bypassing protection (data loss)."
+                enum: [Delete, Retain, Force]
+                default: Retain
+              # ---- per-cloud blocks: every `supported` variable from reference.yaml ----
+              aws:
+                type: object
+                required: [region]
+                properties:
+                  region: { type: string }
+          status:
+            type: object
+            properties:
+              message: { type: string }
+              id: { type: string }
+              aws:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true

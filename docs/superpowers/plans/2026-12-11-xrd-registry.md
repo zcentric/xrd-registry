@@ -8,6 +8,8 @@
 
 **Tech Stack:** Crossplane v2, function-pythonic v0.7.1, Upbound provider-aws (s3, ec2, rds; namespaced `*.aws.m.upbound.io`), Python 3.12, pytest, boto3 (+ botocore Stubber), PyYAML, Helm 3, kind, aws/aws-emulator.
 
+**Status (2026-12-11):** Re-scoped by the user — only AGENTS.md, CLAUDE.md, the skills and `xrds/_template/` were built (part of Task 4). Tasks 1–3 are the bootstrap the `new-xrd` skill runs on first use; Tasks 5–8 happen when XRDs are requested.
+
 **Spec:** `docs/superpowers/specs/2026-12-11-xrd-registry-design.md`
 
 ## Global Constraints
