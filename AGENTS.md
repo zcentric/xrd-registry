@@ -137,7 +137,7 @@ Example: Cache (`python/registry/xrds/cache/common.py`); design in
 
 ### Connection Secret
 
-Every resource XRD gives apps one Secret, `<metadata.name>-connection` (overridable with
+Every resource XRD gives apps one Secret, `<kind>-<metadata.name>` (overridable with
 `spec.writeConnectionSecretToRef.name`), via `self.publish_connection(values, required=…)`.
 Keys are `<KIND>_<THING>` in upper case, the same on every cloud (`CACHE_HOST`, `BUCKET_NAME`),
 so charts use `envFrom`. It is written once the `required` keys are known, keeps a key's last
@@ -305,6 +305,10 @@ requests at function start (`function.pipInstall`, needs PyPI egress) and gives 
 function at aws-emulator (`AWS_ENDPOINT_URL`, CA bundle, socat sidecar, hostAliases).
 Unit-test lookups with botocore `Stubber` patched into the module's `_client` (see
 `tests/xrds/test_networklookup_render.py`), never against a network.
+
+A resource XRD's function changes the cloud itself only where no provider can (Cache applies
+ElastiCache service updates: `cache/maintenance.py`). Its permissions ship as
+`iam/function-policy.json`, scoped by `managed-by` like the provider policy.
 
 ## Provider IAM
 

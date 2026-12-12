@@ -3,9 +3,10 @@
 c.cloud_spec already has Guardrail defaults/locks applied. managementPolicies and
 providerConfigRef are applied by RegistryComposite afterwards.
 """
+from registry.core.base import plain
 from registry.core.tags import org_tags
 
-from . import common
+from . import common, maintenance
 
 EC = 'elasticache.aws.m.upbound.io/v1beta1'
 EC2 = 'ec2.aws.m.upbound.io/v1beta1'
@@ -264,6 +265,9 @@ def compose(c):
             wire(cl)
 
     endpoint, reader = _publish_status(c, rg, sg, sn, pg, log_groups, port)
+    cl = c.resources['cluster'] if 'cluster' in c.resources and rg is None else None
+    maintenance.aws(c, region, replication_group=plain(rg.observed.status.atProvider.id) if rg is not None else None,
+                    cluster=plain(cl.observed.status.atProvider.id) if cl is not None else None)
     ref = s.get('authTokenSecretRef')
     token = c.secret_value(ref['name'], ref['key']) if ref else None
     c.publish_connection(common.connection(engine, region, s['transitEncryptionEnabled'], endpoint, reader, token), required=('CACHE_HOST',))

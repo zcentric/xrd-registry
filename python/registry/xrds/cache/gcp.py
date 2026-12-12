@@ -7,7 +7,7 @@ by RegistryComposite afterwards.
 """
 from registry.core.base import plain
 
-from . import common
+from . import common, maintenance
 
 REDIS = 'redis.gcp.m.upbound.io/v1beta1'
 MEMCACHE = 'memcache.gcp.m.upbound.io/v1beta1'
@@ -195,6 +195,7 @@ def compose(c):
         s = {**s, 'networkName': network, 'networkProject': network_project}
         _policies(c, s, mr, 'gcp-memorystore', s.get('location'), network_project)
 
+    maintenance.gcp(c, p, s, r, project, s.get('location') if p == 'valkey' else s.get('region'))
     endpoint, reader = _publish_status(c, p, r)
     observed = c.request.observed.resources
     details = {str(k): _text(v) for k, v in observed['instance'].connection_details} \

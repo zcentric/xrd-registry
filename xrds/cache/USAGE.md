@@ -8,7 +8,7 @@
 | `spec.provider` | yes | | `aws` or `gcp`. Immutable. Needs the matching `spec.aws` / `spec.gcp` block (it may be `{}`). |
 | `spec.tags` | no | `{}` | AWS tags / GCP labels on every resource. The platform sets `managed-by`, `xr-namespace` and `xr-name`; setting them yourself is rejected. |
 | `spec.deletionPolicy` | no | Guardrail default, else `Retain` | See [Deletion](#deletion). |
-| `spec.writeConnectionSecretToRef.name` | no | `<metadata.name>-connection` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
+| `spec.writeConnectionSecretToRef.name` | no | `cache-<metadata.name>` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
 
 ## Root fields: the same on every cloud
 
@@ -29,6 +29,7 @@ the module's default, which can differ per cloud.
 | `shards` (needs `clusterMode`) | `numNodeGroups` | — | `shardCount` | `shardCount` | — |
 | `parameters`: map | a `ParameterGroup` is created; family from engine + version (`redis7`, `redis6.x`, `valkey8`, `memcached1.6`; needs `engineVersion` or `aws.parameterGroupFamily`); merged by name with `aws.parameters` | `redisConfigs` | `redisConfigs` | `engineConfigs` | `params` |
 | `maintenanceWindow: {day, startTime: "HH:MM"}`, UTC, one hour | `maintenanceWindow: "sun:05:00-sun:06:00"` | `maintenancePolicy` | `weeklyMaintenanceWindow` | `weeklyMaintenanceWindow` | `maintenancePolicy`, duration 3600s |
+| `applyUpdatesInMaintenanceWindow` (default false; needs `maintenanceWindow`) | `autoMinorVersionUpgrade: true` (not memcached), and pending service updates applied in the window (below) | newest maintenance version applied in the window (below) | same | same | **rejected** |
 | `networkRef: {name, subnets}` | VPC + subnets of a tier (below) | `authorizedNetwork` | `network` | `network`, `networkProject` | `authorizedNetwork` |
 
 `parameters` merge per key: a key set in the cloud field (`aws.parameters`, `gcp.redis.redisConfigs` …)
@@ -40,6 +41,32 @@ maps to. With `locked: { transitEncryption: true }`, `aws.transitEncryptionEnabl
 names both fields. The other way round, a lock on a cloud field rejects a root value that maps
 to something else. A locked root value the product can't honour (`transitEncryption: true` on
 GCP Memcached) is rejected too.
+
+## Applying updates in the maintenance window
+
+Not every patch reaches a cache on its own. On AWS, an ElastiCache service update marked
+"Auto-update after due date: no" waits until someone applies it. On GCP, Memorystore applies
+Google's scheduled maintenance in your window anyway, but newer self-service maintenance
+versions wait. With `applyUpdatesInMaintenanceWindow: true`, the composition applies whatever
+is pending while `maintenanceWindow` is open:
+
+```yaml
+spec:
+  maintenanceWindow: { day: sunday, startTime: "05:00" }
+  applyUpdatesInMaintenanceWindow: true
+```
+
+| Cloud / product | In the window |
+|-----------------|---------------|
+| AWS | every `available` service update not yet applied to this replication group (or standalone cluster) is applied (`BatchApplyUpdateAction`); `aws.autoMinorVersionUpgrade` is also turned on (not for memcached), unless you set it |
+| GCP Redis, Redis Cluster, Valkey | the newest of the instance's available maintenance versions is set as `maintenanceVersion`; GCP starts it at once. It stays set after the window. A `gcp.valkey.maintenanceVersion` you set wins |
+| GCP Memcached | rejected: Memcached has no self-service maintenance versions |
+
+Crossplane re-checks the cache about every minute, so the first check lands early in the
+one-hour window. If no reconcile happens during the window (Crossplane down for that hour),
+the updates wait a week. What happened is in `status.maintenance`; an error there does not
+stop the rest of the cache from being managed. On AWS the function applies the updates itself,
+so its role needs [iam/function-policy.json](iam/function-policy.json) (IAM.md).
 
 ## Network
 
@@ -314,6 +341,8 @@ spec:
   name: example-orders
   provider: aws
   deletionPolicy: Delete          # final snapshot example-orders-final is taken on delete
+  writeConnectionSecretToRef:
+    name: orders-cache            # default: cache-orders
   tags:
     team: orders
   # shared by every cloud: the same spec works with provider: gcp plus a gcp block
@@ -328,6 +357,7 @@ spec:
   maintenanceWindow:
     day: sunday
     startTime: "05:00"
+  applyUpdatesInMaintenanceWindow: true   # apply pending patches in that window
   networkRef:
     name: main
     subnets: private              # default: elasticache subnets if the VPC has them, else private
@@ -383,6 +413,8 @@ spec:
   name: example-orders
   provider: gcp
   deletionPolicy: Delete
+  writeConnectionSecretToRef:
+    name: orders-cache            # default: cache-orders-gcp
   tags:
     team: orders
   region: us-central1
@@ -398,6 +430,7 @@ spec:
   maintenanceWindow:
     day: sunday
     startTime: "05:00"
+  applyUpdatesInMaintenanceWindow: true   # apply pending patches in that window
   networkRef:
     name: main
   gcp:
@@ -452,7 +485,7 @@ app chart if the app owns it.
 ## Connection Secret
 
 Once the cache has an endpoint, the composition writes a Secret for the app, in the XR's
-namespace: `<metadata.name>-connection`, or `spec.writeConnectionSecretToRef.name`. The keys are
+namespace: `cache-<metadata.name>`, or `spec.writeConnectionSecretToRef.name`. The keys are
 the same on every cloud, so an app chart works unchanged on AWS and GCP:
 
 | Key | Value |
@@ -471,9 +504,19 @@ half-configured. A key the provider stops reporting for a moment keeps its last 
 token is copied, so rotate it by changing the source Secret: the connection Secret follows on
 the next reconcile, within about a minute. It never appears in the XR's status.
 
+To pick the name yourself:
+
+```yaml
+spec:
+  writeConnectionSecretToRef:
+    name: sessions-redis      # default: cache-<metadata.name>
+```
+
+The app reads it with `envFrom`:
+
 ```yaml
 envFrom:
-- secretRef: { name: sessions-connection }
+- secretRef: { name: cache-sessions }
 ```
 
 ## Deletion
@@ -520,6 +563,7 @@ already exists, the delete fails. Set `aws.finalSnapshotIdentifier` to a new nam
 | `status.gcp.discoveryEndpoints`, `pscConnections` | GCP Redis Cluster |
 | `status.gcp.discoveryEndpoints`, `endpoints`, `pscAutoConnection` | GCP Valkey |
 | `status.gcp.discovery`, `nodes`, `region` | GCP Memcached |
+| `status.maintenance.lastChecked`, `applied`, `message` | `applyUpdatesInMaintenanceWindow`: last check in the window, what was applied (AWS service update names / GCP maintenance version), result or error |
 | `status.guardrails.applied` / `exceptions` | Guardrails and exceptions that applied (audit) |
 
 A field appears once the provider has observed the value. On a live cache whose

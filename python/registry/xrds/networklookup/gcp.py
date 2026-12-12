@@ -12,14 +12,14 @@ class GCPError(Exception):
     pass
 
 
-def _get(url: str, params: dict | None = None) -> dict | None:
-    """GET a Compute API URL as JSON; None on 404."""
+def _get(url: str, params: dict | None = None, scope: str = 'https://www.googleapis.com/auth/compute.readonly') -> dict | None:
+    """GET a Google API URL as JSON; None on 404."""
     import google.auth
     from google.auth.exceptions import GoogleAuthError
     from google.auth.transport.requests import AuthorizedSession
     import requests
     try:
-        creds, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/compute.readonly'])
+        creds, _ = google.auth.default(scopes=[scope])
         resp = AuthorizedSession(creds).get(url, params=params, timeout=20)
     except (GoogleAuthError, requests.RequestException) as e:
         raise GCPError(str(e)) from e

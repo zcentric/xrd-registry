@@ -7,6 +7,8 @@ spec:
   name: example-orders
   provider: aws
   deletionPolicy: Delete          # final snapshot example-orders-final is taken on delete
+  writeConnectionSecretToRef:
+    name: orders-cache            # default: cache-orders
   tags:
     team: orders
   # shared by every cloud: the same spec works with provider: gcp plus a gcp block
@@ -21,6 +23,7 @@ spec:
   maintenanceWindow:
     day: sunday
     startTime: "05:00"
+  applyUpdatesInMaintenanceWindow: true   # apply pending patches in that window
   networkRef:
     name: main
     subnets: private              # default: elasticache subnets if the VPC has them, else private

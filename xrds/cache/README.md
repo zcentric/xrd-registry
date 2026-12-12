@@ -42,7 +42,7 @@ The same cache on GCP: `provider: gcp`, a GCP region, a `provider: gcp` NetworkL
 `gcp: { redis: { memorySizeGb: 1 } }`. That builds a Memorystore for Redis `STANDARD_HA`
 instance with TLS, authorized on the network.
 
-Apps read the Secret `<metadata.name>-connection` (`CACHE_HOST`, `CACHE_PORT`, `CACHE_URL`,
+Apps read the Secret `cache-<metadata.name>` (`CACHE_HOST`, `CACHE_PORT`, `CACHE_URL`,
 `CACHE_AUTH_TOKEN`, …), the same keys on either cloud; see USAGE.md "Connection Secret".
 `status.endpoint` has the address too.
 

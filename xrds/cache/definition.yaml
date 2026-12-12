@@ -49,6 +49,8 @@ spec:
             - rule: self.provider != 'aws' || has(self.networkRef) || (has(self.aws.createSecurityGroup) && !self.aws.createSecurityGroup)
                 || has(self.aws.vpcId)
               message: 'set networkRef or aws.vpcId (or aws.createSecurityGroup: false)'
+            - rule: '!has(self.applyUpdatesInMaintenanceWindow) || !self.applyUpdatesInMaintenanceWindow || has(self.maintenanceWindow)'
+              message: applyUpdatesInMaintenanceWindow needs maintenanceWindow
             - rule: '!has(self.shards) || (has(self.clusterMode) && self.clusterMode)'
               message: shards needs clusterMode
             - rule: '!has(self.gcp) || !has(self.gcp.redis) || ((!has(self.engine) || self.engine == ''redis'') && !(has(self.clusterMode)
@@ -89,7 +91,7 @@ spec:
                   message: managed-by, xr-namespace and xr-name are platform tags and cannot be set
               writeConnectionSecretToRef:
                 type: object
-                description: 'Secret the composition writes for apps: CACHE_HOST, CACHE_PORT, CACHE_URL, CACHE_AUTH_TOKEN, ... (USAGE.md). Default name: <metadata.name>-connection.'
+                description: 'Secret the composition writes for apps: CACHE_HOST, CACHE_PORT, CACHE_URL, CACHE_AUTH_TOKEN, ... (USAGE.md). Default name: cache-<metadata.name>.'
                 properties:
                   name:
                     type: string
@@ -152,6 +154,11 @@ spec:
                   type: string
                 description: 'Engine settings, e.g. maxmemory-policy: allkeys-lru. AWS: a parameter group is created (family from engine/engineVersion);
                   GCP redisConfigs / engineConfigs / params. Merged per key; cloud entries win.'
+              applyUpdatesInMaintenanceWindow:
+                type: boolean
+                description: 'Apply pending updates while maintenanceWindow is open (needs maintenanceWindow). AWS: every available
+                  ElastiCache service update for this cache (BatchApplyUpdateAction), and aws.autoMinorVersionUpgrade true. GCP
+                  Redis, Redis Cluster, Valkey: the newest available maintenance version. Not on GCP Memcached. Unset: false.'
               maintenanceWindow:
                 type: object
                 required:
@@ -1090,6 +1097,10 @@ spec:
                 x-kubernetes-preserve-unknown-fields: true
               gcp:
                 type: object
+                x-kubernetes-preserve-unknown-fields: true
+              maintenance:
+                type: object
+                description: 'applyUpdatesInMaintenanceWindow: lastChecked, applied (AWS service updates / GCP maintenance version), message.'
                 x-kubernetes-preserve-unknown-fields: true
               guardrails:
                 type: object

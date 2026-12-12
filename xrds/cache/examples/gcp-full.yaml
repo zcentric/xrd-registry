@@ -7,6 +7,8 @@ spec:
   name: example-orders
   provider: gcp
   deletionPolicy: Delete
+  writeConnectionSecretToRef:
+    name: orders-cache            # default: cache-orders-gcp
   tags:
     team: orders
   region: us-central1
@@ -22,6 +24,7 @@ spec:
   maintenanceWindow:
     day: sunday
     startTime: "05:00"
+  applyUpdatesInMaintenanceWindow: true   # apply pending patches in that window
   networkRef:
     name: main
   gcp:

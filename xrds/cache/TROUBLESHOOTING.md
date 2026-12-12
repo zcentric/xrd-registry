@@ -37,10 +37,25 @@ $K describe instances.redis.gcp.m.upbound.io <mr> -n <ns>  # GCP: also clusters.
 | `Unready resources: replication-group` for 10+ minutes | normal on real AWS: replication groups take 5–15 minutes; longer means the provider gets an error | `describe` the `ReplicationGroup` MR |
 | replication group missing, `ResourcesComposed=False … unknowns` | normal for a few seconds while it waits for the subnet group, security group and parameter group IDs | wait. If it persists, describe those MRs. |
 | delete hangs, `SnapshotAlreadyExistsFault` | `Delete` and a final snapshot with that name already exists | delete the old snapshot or set a new `finalSnapshotIdentifier` |
-| no `<name>-connection` Secret | the cache has no endpoint yet (it is written once one exists) | wait for `READY=True`; check `status.endpoint` |
+| no `cache-<metadata.name>` Secret | the cache has no endpoint yet (it is written once one exists) | wait for `READY=True`; check `status.endpoint` |
 | `CACHE_AUTH_TOKEN` missing | the `authTokenSecretRef` Secret or key doesn't exist in the namespace | create it; the connection Secret updates on the next reconcile |
 | can't connect | the security group has no rules by default | add `securityGroupRules` for your clients |
 | `AccessDenied` / `UnauthorizedOperation` on an MR | the provider role lacks `iam/provider-policy.json`, or the resource (e.g. a pre-existing subnet group you named) has no `managed-by=crossplane` tag; existing resources you only *reference* are fine | apply the policy; for resources you want Crossplane to change, let the XR create them |
+
+## Updates not applied in the maintenance window
+
+`status.maintenance.message` says what the last check in the window found:
+
+| Message | Cause | Fix |
+|---------|-------|-----|
+| `no pending updates` / `no newer maintenance version` | nothing to apply | nothing |
+| `applying updates failed: … AccessDenied …` | the function role lacks [iam/function-policy.json](iam/function-policy.json), or the cache isn't tagged `managed-by=crossplane` | attach the policy to the function's role |
+| `some updates were not applied: <update>: <reason>` | AWS refused one (e.g. the cache is modifying) | it is retried on the next reconcile in the window |
+| `reading maintenance versions failed: …` | GCP Redis: the function can't read the instance | grant `redis.instances.get` to the function |
+| no `status.maintenance` at all | outside the window so far, `applyUpdatesInMaintenanceWindow` unset, or the cache isn't created yet | wait for the window |
+
+`spec.applyUpdatesInMaintenanceWindow: there are no self-service maintenance versions on GCP
+Memorystore for Memcached` (InvalidSpec): drop the field for Memcached.
 
 ## Deletion didn't delete
 
@@ -64,3 +79,4 @@ $K describe instances.redis.gcp.m.upbound.io <mr> -n <ns>  # GCP: also clusters.
   configuration, not that it is enforced.
 - State lives in memory. Restarting the `aws-emulator` pod loses every resource while the MRs
   still say they exist.
+- Service update actions (`applyUpdatesInMaintenanceWindow`) are not exercised in e2e; render tests stub ElastiCache.

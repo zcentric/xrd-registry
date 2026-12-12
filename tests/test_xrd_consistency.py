@@ -120,7 +120,11 @@ READ = ('Describe', 'Get', 'List')
 
 @pytest.mark.parametrize('xrd', RESOURCE_XRDS, ids=lambda p: p.name)
 def test_provider_policy_scoped_by_tag(xrd):
-    policy = json.loads((xrd / 'iam' / 'provider-policy.json').read_text())
+    for f in sorted((xrd / 'iam').glob('*.json')):  # provider-policy.json, and function-policy.json where the function changes AWS
+        _assert_scoped(xrd, json.loads(f.read_text()))
+
+
+def _assert_scoped(xrd, policy):
     for st in policy['Statement']:
         actions = st['Action'] if isinstance(st['Action'], list) else [st['Action']]
         if st['Effect'] != 'Allow' or all(a.split(':')[1].startswith(READ) for a in actions):

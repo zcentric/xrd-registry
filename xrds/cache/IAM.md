@@ -3,9 +3,9 @@
 ## AWS
 
 Crossplane works in the AWS account it runs in, through `ClusterProviderConfig/default`
-(IRSA or EKS Pod Identity on the provider pods). A Cache needs no function permissions of its
-own. The `NetworkLookup` it references does; see
-[networklookup/IAM.md](../networklookup/IAM.md).
+(IRSA or EKS Pod Identity on the provider pods). The function needs permissions only for
+`applyUpdatesInMaintenanceWindow` (below). The `NetworkLookup` a Cache references needs its own;
+see [networklookup/IAM.md](../networklookup/IAM.md).
 
 ## Provider policy: [iam/provider-policy.json](iam/provider-policy.json)
 
@@ -79,6 +79,20 @@ Crossplane reads the Secret `aws.authTokenSecretRef` names (in the XR's namespac
 token into the connection Secret; Crossplane's own role already allows that. Anyone who can read
 Secrets in the namespace can read the token from either Secret, so keep that to the app.
 
-## Function permissions
+## Function permissions: [iam/function-policy.json](iam/function-policy.json)
 
-None for Cache itself.
+Only for `applyUpdatesInMaintenanceWindow: true` on AWS. Neither provider-aws nor Terraform can
+apply ElastiCache service updates, so the function applies them itself, with the function
+pod's role (`function.serviceAccountAnnotations`, IRSA).
+
+| Sid | Allows | Scope |
+|-----|--------|-------|
+| `ReadUpdateActions` | `elasticache:DescribeUpdateActions` | unscoped read |
+| `ApplyUpdatesToTaggedCaches` | `elasticache:BatchApplyUpdateAction` on replication groups and clusters | only resources tagged `managed-by=crossplane` |
+
+Without it, the XR stays Ready and `status.maintenance.message` shows the AccessDenied.
+
+On GCP the function reads a Memorystore for Redis instance (`gcp.redis` only, for its available
+maintenance versions; the provider then sets the version): `redis.instances.get`, e.g.
+`roles/redis.viewer` on the function's service account. Redis Cluster and Valkey need nothing:
+the provider reports their versions.

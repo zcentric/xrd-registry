@@ -102,6 +102,8 @@ def _aws(eff: dict) -> list[tuple]:
         put('numNodeGroups', eff['shards'], 'shards')
     if 'maintenanceWindow' in eff:
         put('maintenanceWindow', aws_window(eff['maintenanceWindow']), 'maintenanceWindow')
+    if eff.get('applyUpdatesInMaintenanceWindow') and not memcached:
+        put('autoMinorVersionUpgrade', True, 'applyUpdatesInMaintenanceWindow')
     if eff.get('parameters'):
         put('createParameterGroup', True, 'parameters')
         version = (eff.get('aws') or {}).get('engineVersion') or eff.get('engineVersion')
@@ -132,6 +134,8 @@ def _gcp(eff: dict) -> list[tuple]:
     def reject(root, why):
         raise ValueError(f'spec.{root}: {why} on GCP {NAMES[p]}')
 
+    if eff.get('applyUpdatesInMaintenanceWindow') and p == 'memcache':
+        reject('applyUpdatesInMaintenanceWindow', 'there are no self-service maintenance versions')
     if 'region' in eff:
         put('location' if p == 'valkey' else 'region', eff['region'], 'region')
     if 'engineVersion' in eff:

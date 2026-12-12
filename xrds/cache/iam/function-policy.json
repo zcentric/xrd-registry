@@ -1,0 +1,25 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadUpdateActions",
+      "Effect": "Allow",
+      "Action": "elasticache:DescribeUpdateActions",
+      "Resource": "*"
+    },
+    {
+      "Sid": "ApplyUpdatesToTaggedCaches",
+      "Effect": "Allow",
+      "Action": "elasticache:BatchApplyUpdateAction",
+      "Resource": [
+        "arn:aws:elasticache:*:*:replicationgroup:*",
+        "arn:aws:elasticache:*:*:cluster:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    }
+  ]
+}
