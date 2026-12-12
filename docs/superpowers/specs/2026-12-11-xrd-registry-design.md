@@ -120,7 +120,7 @@ docs/superpowers/specs/       # design docs
 ### XR shape (Bucket example)
 
 ```yaml
-apiVersion: platform.example.org/v1alpha1
+apiVersion: platform.zcentric.com/v1alpha1
 kind: Bucket
 metadata: { name: assets, namespace: team-a }
 spec:
@@ -293,7 +293,7 @@ follows them.
 
 ## Calls I made (check these)
 
-- API group `platform.example.org`, version `v1alpha1` — placeholder, trivial to rename.
+- API group `platform.zcentric.com`, version `v1alpha1` (user decision).
 - Registry is installed via a Helm chart (not a Crossplane Configuration package).
 - Data sources use boto3 inside the function, not observe-only MRs.
 - Database is in v1 scope to prove the dependency pattern.
