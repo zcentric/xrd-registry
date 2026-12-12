@@ -23,9 +23,12 @@ spec:
 
 Modelled on `<module>@<version>` (see [reference.yaml](reference.yaml)).
 
-## Guardrails (cannot be changed)
+## Guardrails
 
-- <plain-words guardrail, e.g. "The bucket can never be public.">
+The platform team decides policy by deploying `Guardrail` resources (see the root
+AGENTS.md). A suggested baseline is in
+[examples/guardrail-baseline.yaml](examples/guardrail-baseline.yaml) — not installed
+by default. In plain words it: <e.g. "keeps the bucket private, HTTPS-only">.
 
 ## Dependencies
 

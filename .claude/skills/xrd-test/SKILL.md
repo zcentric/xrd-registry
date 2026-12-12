@@ -59,11 +59,12 @@ Check the emulator directly (from a pod that has the CA and creds, see `hack/`):
 |---------|--------------|
 | `x509: certificate is valid for 127.0.0.1` | emulator CA/hostname — see `docs/spike-results.md` for the working endpoint setup |
 | MR error `NotImplemented` (501) | aws-emulator doesn't implement that API → record in the XRD's TROUBLESHOOTING.md; mark that e2e assertion `xfail` with the reason, never delete it |
-| XR `GuardrailViolation` | the XR asks for a forbidden value — expected in rejection tests |
+| XR `GuardrailViolation` | the XR sets a locked field to another value, a forbidden value, or a disallowed deletionPolicy; message names the Guardrail |
+| XR `GuardrailConflict` / `GuardrailInvalid` | two Guardrails lock one path differently / a Guardrail is broken — `kubectl get guardrails` and read its status |
 | function `ModuleNotFoundError: registry…` | ConfigMaps stale → `make install` |
 | Data-source XR stuck with old values | rate limit (`status.lastChecked`); wait or lower the interval in the test |
 | Resources deleted after a dependency went away | `keep_observed()` not called — a real bug, see AGENTS.md dependencies |
 | Everything gone after restart | aws-emulator state is in-memory; `make down up install` |
 
-Never fix a failure by weakening a guardrail, deleting a test, or pointing at another
+Never fix a failure by weakening a Guardrail, deleting a test, or pointing at another
 cluster. If the cause is an emulator gap, document it and `xfail` with the reason.

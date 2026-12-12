@@ -5,5 +5,4 @@ clouds:
     version: <x.y.z>
     variables:
     - { name: example_input, field: exampleInput, status: supported, mrField: <Kind>.spec.forProvider.<field> }
-    - { name: example_locked, status: locked, reason: "guardrail: <why>" }
     - { name: example_unsupported, status: unsupported, reason: "<why>" }

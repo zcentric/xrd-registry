@@ -54,14 +54,13 @@ For every input, decide one status and write it into `xrds/<name>/reference.yaml
   to (`mrField`). Find MR fields with
   `kubectl --context kind-xrd-registry explain <kind>.<group> --recursive`
   or the provider CRD docs. Prefer the module's type shape.
-- `locked` → a guardrail sets it (step 4).
 - `unsupported` → reason, e.g. `create_*` toggles (XR existence controls creation),
   inputs that duplicate shared fields (`bucket` → `spec.name`, `tags` → `spec.tags`),
   features the provider has no MR for.
 
 Shared fields replace module inputs: name-like input → `spec.name`, tags → `spec.tags`.
 Never drop an input silently. Summarise the counts to the user
-(N supported / N locked / N unsupported) and list the unsupported ones with reasons.
+(N supported / N unsupported) and list the unsupported ones with reasons.
 
 ## 3b. Data-source XRDs
 
@@ -72,17 +71,16 @@ status = IDs/attributes consumers need + `found`, `lastChecked`, `message`.
 (exactly-one match, rate limit, preserve status on skip). IAM.md lists the read
 actions the function needs.
 
-## 4. Guardrails — the user decides
+## 4. Suggested baseline Guardrail — the platform team decides
 
-Propose, don't decide. Present a table: guardrail, kind (`Locked`/`Forbidden`),
-what it forces/rejects, why. Start from the obvious security baseline for the
-service (no public access, encryption on, TLS only, deletion protection under
-`Retain`), plus anything the module itself offers as a security toggle. Ask the
-user to approve, drop or add (AskUserQuestion, multiSelect). Also ask whether any
-`deletionPolicy` value should be forbidden for this XRD.
-
-Write the approved set to `python/registry/xrds/<name>/guardrails.py`. Every
-`locked` variable in reference.yaml must be covered by a `Locked`.
+Guardrails are not part of the XRD; the platform team deploys `Guardrail` resources
+(AGENTS.md "Guardrails"). Do not ask the user to approve guardrails and do not
+hard-code any. Instead write `xrds/<name>/examples/guardrail-baseline.yaml`: a
+`Guardrail` targeting the new kind with the obvious security baseline for the
+service, expressed as consumer paths — e.g. for S3: public-access-block inputs
+`locked: true`, `objectOwnership: BucketOwnerEnforced`, deny-insecure-transport and
+latest-TLS policy inputs `locked: true`, encryption `defaults`, public ACLs
+`forbidden`. Mention in README that it is a suggestion, not installed.
 
 ## 5. Generate
 
@@ -96,10 +94,11 @@ Replace placeholders everywhere: `__KIND__` (Bucket), `__PLURAL__` (buckets),
 `__NAME__` (bucket). Then fill in:
 
 - `definition.yaml`: `spec.<cloud>` properties from reference.yaml `supported`;
-  CEL rules for each `Forbidden`; remove `deletionPolicy` for data sources.
+  remove `deletionPolicy` for data sources.
 - `python/registry/xrds/<name>/<cloud>.py`: `compose(c)` builds each MR from
-  `c.cloud_spec`, names via `spec.name`, publishes status. No tags, deletion or
-  guardrail logic here — the base class does that.
+  `c.cloud_spec` (already has Guardrail defaults/locks applied), names via
+  `spec.name`, publishes status. No tags, deletion or guardrail logic here — the
+  base class does that.
 - `examples/minimal.yaml` (only required fields) and `examples/full.yaml`.
 - Tests per AGENTS.md "Required tests per XRD": `tests/xrds/test_<name>_render.py`,
   `tests/e2e/test_<name>.py`.
@@ -110,11 +109,11 @@ Replace placeholders everywhere: `__KIND__` (Bucket), `__PLURAL__` (buckets),
 ## 6. Test
 
 Use the `xrd-test` skill: `make test` → `make render XRD=<name>` → `make up install`
-(if not running) → `make e2e XRD=<name>`. Fix code, not guardrails or tests, when
-something fails. Put any aws-emulator gap you hit into TROUBLESHOOTING.md.
+(if not running) → `make e2e XRD=<name>`. Fix code, not tests, when something
+fails. Put any aws-emulator gap you hit into TROUBLESHOOTING.md.
 
 ## 7. Finish
 
 Walk the AGENTS.md "Definition of done" list, commit (`feat: <Kind> XRD (<cloud>)`),
-and tell the user: module + version modelled, counts of supported/locked/unsupported,
-guardrails, test results, and any emulator gaps.
+and tell the user: module + version modelled, counts of supported/unsupported,
+what the suggested baseline Guardrail contains, test results, and any emulator gaps.

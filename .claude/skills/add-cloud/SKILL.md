@@ -12,7 +12,7 @@ they must keep the same meaning on the new cloud.
 ## 1. Confirm the target
 
 Find the XRD in `xrds/`. If it doesn't exist, use `new-xrd` instead. If the cloud is
-already in `CLOUDS`, stop and say so. Read its `reference.yaml`, `guardrails.py`,
+already in `CLOUDS`, stop and say so. Read its `reference.yaml`, baseline Guardrail,
 README and existing `<cloud>.py` so the new cloud matches its behaviour.
 
 Bootstrap for the new cloud if needed (once per cloud, ask the user first): the
@@ -45,21 +45,21 @@ for example:
   keys are handled (reject via CEL vs. normalise) and let the user choose
 - `deletionPolicy` → which deletion-protection/force flags the service has
 
-## 4. Guardrails parity
+## 4. Baseline Guardrail parity
 
-Every guardrail on the existing cloud must have an equivalent on the new one, or a
-written reason in `guardrails.py` why it can't. Propose the new cloud's list as a
-table next to the existing one (e.g. AWS "block public access" ↔ GCS
-`publicAccessPrevention: enforced` + uniform bucket-level access; AWS "deny
-non-HTTPS" ↔ GCS is HTTPS-only by design → note, no MR needed). The user approves.
+Extend `xrds/<name>/examples/guardrail-baseline.yaml` with a `<cloud>:` section in
+`locked`/`defaults`/`forbidden` equivalent to the existing cloud's (e.g. AWS
+public-access-block ↔ GCS `publicAccessPrevention: enforced` + uniform bucket-level
+access; AWS deny-insecure-transport ↔ GCS is HTTPS-only by design, note it). It stays
+a suggestion — the platform team decides what they deploy.
 
 ## 5. Change the XRD
 
 - `definition.yaml`: add `<cloud>` to the `provider` enum, add the
   `self.provider != '<cloud>' || has(self.<cloud>)` CEL rule, add the `<cloud>`
-  properties, add CEL rules for new `Forbidden`s.
+  properties.
 - `python/registry/xrds/<name>/<cloud>.py` with `compose(c)`; register it in
-  `CLOUDS` and `GUARDRAILS` in `__init__.py`.
+  `CLOUDS` in `__init__.py`.
 - `examples/minimal-<cloud>.yaml`, `examples/full-<cloud>.yaml`.
 - Docs: add a `<cloud>` section to README (resources composed), USAGE (field
   reference + examples), IAM (permissions on that cloud), TROUBLESHOOTING.

@@ -1,0 +1,17 @@
+# Suggested baseline for __KIND__ — a starting point for the platform team, not installed.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: __NAME__-baseline
+spec:
+  target:
+    kind: __KIND__
+  locked:
+    aws: {}
+  defaults:
+    aws: {}
+  forbidden: {}
+  deletionPolicy:
+    allowed: [Delete, Retain, Force]
+    default: Retain
+  exceptions: []

@@ -1,9 +1,8 @@
 from registry.core.base import RegistryComposite
 
-from . import aws, guardrails
+from . import aws
 
 
 class __KIND__(RegistryComposite):
     CLOUDS = {'aws': aws}
-    GUARDRAILS = guardrails.GUARDRAILS
     OWNS_RESOURCES = True  # False for data-source (Lookup) XRDs

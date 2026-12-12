@@ -44,12 +44,12 @@ xrds/<name>/                     # <name> = lowercase kind, e.g. bucket, vpclook
   examples/full.yaml             # exercises most fields
   README.md IAM.md USAGE.md TROUBLESHOOTING.md
 python/registry/
-  core/                          # shared: base.py guardrails.py deletion.py naming.py tags.py datasource.py
+  core/                          # shared: base.py guardrails.py (Guardrail engine) deletion.py naming.py tags.py datasource.py
   xrds/<name>/__init__.py        # class <Kind>(RegistryComposite)
   xrds/<name>/<cloud>.py         # aws.py, gcp.py … one per cloud
-  xrds/<name>/guardrails.py      # platform-owned policy for this XRD
 tests/
   core/  xrds/test_<name>*.py  e2e/test_<name>.py
+xrds/guardrail/                  # the cluster-scoped Guardrail XRD (platform-owned policy)
 xrds/_template/                  # copy this to start a new XRD
 charts/xrd-registry/             # ships XRDs, Compositions, Function, Python ConfigMaps
 hack/                            # local env scripts
@@ -94,7 +94,9 @@ Shared field rules (all in `xrds/_template/definition.yaml` already):
 | `deletionPolicy` | `Delete \| Retain \| Force`, default `Retain`. Absent on data-source XRDs. |
 
 Per-cloud fields: TF variable `snake_case` → `camelCase`; keep the module's types,
-nesting and defaults unless a guardrail overrides them.
+nesting and defaults. **Every** module input that maps to a provider field is in the
+schema — the platform team restricts them at runtime with `Guardrail`s, not by
+leaving them out.
 
 ### deletionPolicy
 
@@ -126,38 +128,84 @@ The class subclasses `registry.core.base.RegistryComposite`:
 
 ```python
 from registry.core.base import RegistryComposite
-from . import aws, guardrails
+from . import aws
 
 class Bucket(RegistryComposite):
     CLOUDS = {'aws': aws}                 # aws.compose(self) renders resources
-    GUARDRAILS = guardrails.GUARDRAILS    # {'aws': [Locked(...), Forbidden(...)]}
     OWNS_RESOURCES = True                 # False for data sources
 ```
 
 `RegistryComposite.compose()` order — do not reimplement any of it in an XRD:
 1. validate shared spec;
-2. `CLOUDS[spec.provider].compose(self)`;
-3. on every desired resource: `managementPolicies` from `deletionPolicy`, merged tags;
-4. apply `GUARDRAILS[spec.provider]` (**after** cloud code, so cloud code cannot bypass them);
-5. set `status.message`, readiness.
+2. fetch every `Guardrail` targeting this kind (required resources) and evaluate it
+   against the XR (see Guardrails). Any violation → fatal result, **nothing else runs**
+   (Crossplane keeps existing resources untouched on a fatal result);
+3. build the effective spec: guardrail `defaults` ← consumer spec ← `locked`;
+4. `CLOUDS[spec.provider].compose(self)` — cloud code reads only the effective spec
+   (`self.cloud_spec`);
+5. on every desired resource: `managementPolicies` from `deletionPolicy`, merged tags;
+6. set `status.guardrails`, `status.message`, readiness.
 
 Helpers cloud modules use: `self.xr_name`, `self.cloud_spec`, `self.deletion_policy`,
 `self.tags`, `self.require(kind, api_version, name, ready_fields)`, `self.keep_observed()`.
 
 ## Guardrails
 
-Platform-owned. Only the platform team edits `guardrails.py`; never weaken one to
-make a test pass.
+Guardrails are **data the platform team deploys**, not code. `Guardrail` is a
+cluster-scoped XRD in this registry (`xrds/guardrail/`); nothing XRD-specific lives in
+Python. The registry ships suggested baselines as examples
+(`xrds/<name>/examples/guardrail-baseline.yaml`), never installed by default.
 
-| Kind | In the XRD schema | At runtime | Example |
-|------|-------------------|------------|---------|
-| `Locked(kind, path, value)` | field **absent** | value forced on every desired resource of `kind` | S3 public-access-block flags `true`; deny non-HTTPS bucket policy |
-| `Forbidden(spec_path, values, message)` | CEL rule rejecting the values | fatal result, XR not ready | `aws.acl` in `public-read`, `public-read-write` |
-| Org-wide | — | base class, every XRD | org tags |
+```yaml
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail                        # scope: Cluster
+metadata: { name: bucket-baseline }
+spec:
+  target: { kind: Bucket }
+  namespaceSelector: { matchLabels: { env: prod } }   # optional; omitted = all namespaces
+  locked:                              # consumer must leave unset or set the same value
+    aws:
+      objectOwnership: BucketOwnerEnforced
+      blockPublicAcls: true
+      attachDenyInsecureTransportPolicy: true
+  defaults:                            # applied when the consumer leaves the field unset
+    aws: { versioning: { enabled: "true" } }
+  forbidden:                           # dotted spec path → values never allowed
+    aws.acl: [public-read, public-read-write]
+  deletionPolicy: { allowed: [Retain, Delete], default: Retain }
+  exceptions:
+  - name: public-website-assets        # shown in XR status for audit
+    match:
+      name: '^company-.*-site$'        # regex, fullmatch against spec.name
+      namespaces: [web]                # optional
+    ignore: [aws.blockPublicAcls, aws.acl]   # keys from locked / forbidden, or deletionPolicy
+    reason: "Approved public website bucket, SEC-123"
+```
 
-When a locked thing must merge with user input (e.g. a user bucket policy), the
-guardrail merges and its statement always survives. Every guardrail has a test that
-tries to defeat it.
+Rules:
+- Paths are the **consumer's** field paths (`aws.blockPublicAcls`), never MR paths.
+  Because every module input is in the schema, anything the module can do can be
+  locked — e.g. HTTPS-only is `locked: aws.attachDenyInsecureTransportPolicy: true`.
+- **Always reject, never silently override.** Consumer sets a locked field to a
+  different value, uses a forbidden value, or a `deletionPolicy` not in `allowed` →
+  fatal result `GuardrailViolation`, XR `Synced=False`, message names the field, the
+  required value and the Guardrail. Same value as the lock → fine.
+- Locked fields the consumer left unset are filled in with the locked value.
+- `exceptions`: when `match` fits (regex `fullmatch` on `spec.name`, and namespace if
+  given), the listed keys are not enforced for that XR; a locked key then behaves as
+  a default. Exceptions used are listed in `status.guardrails.exceptions`.
+- Several Guardrails can match one XR; all apply. Two locks on the same path with
+  different values → `GuardrailConflict`, XR not synced.
+- The `Guardrail` XR validates itself (paths exist in the target XRD schema, regexes
+  compile, `ignore` keys exist in `locked`/`forbidden`) and reports problems in its
+  own status; an invalid Guardrail is not applied and every targeted XR reports
+  `GuardrailInvalid` (fail closed).
+- Rejection happens in the function (Crossplane reconcile), not at admission:
+  `kubectl apply` / `helm install` succeed and the XR reports the violation.
+- Org tags (`managed-by`, `xr-namespace`, `xr-name`) are fixed in code for every XRD.
+- Every guardrail behaviour above has a render test in `tests/core/` using a
+  fixture XRD; per-XRD tests only cover XRD-specific merging (e.g. user bucket policy
+  merged with the module's deny-insecure statement).
 
 ## Data sources and dependencies
 
@@ -188,12 +236,12 @@ clouds:
     version: 5.18.0
     variables:
     - { name: versioning, field: versioning, status: supported, mrField: BucketVersioning.spec.forProvider.versioningConfiguration }
-    - { name: block_public_acls, status: locked, reason: "guardrail: never public" }
+    - { name: block_public_acls, field: blockPublicAcls, status: supported, mrField: BucketPublicAccessBlock.spec.forProvider.blockPublicAcls }
     - { name: create_bucket, status: unsupported, reason: "XR existence controls creation" }
 ```
 
-`status`: `supported` (in schema), `locked` (absent from schema, set by a
-guardrail), `unsupported` (absent, with a reason). Nothing is silently dropped.
+`status`: `supported` (in schema) or `unsupported` (absent, with a reason).
+Nothing is silently dropped.
 
 ## Testing
 
@@ -206,16 +254,16 @@ Three layers, run in order; all must pass before an XRD is done.
 | e2e | `make e2e XRD=<name>` | kind + aws-emulator | XR goes Ready; resources exist in the emulator with guardrail config; forbidden XR rejected; deletionPolicy delete behaviour |
 
 Required tests per XRD:
-- render: minimal example; full example; each guardrail defeated-attempt; each
-  `deletionPolicy` value; org tags win over user tags.
-- schema: `provider: <cloud>` without its block rejected; invalid `name` rejected;
-  forbidden values rejected.
+- render: minimal example; full example; the example baseline Guardrail applied
+  (locked values reach the MRs; a violating XR is rejected); each `deletionPolicy`
+  value; org tags win over user tags.
+- schema: `provider: <cloud>` without its block rejected; invalid `name` rejected.
 - dependencies (if any): dependency missing on create → nothing composed;
   dependency lost on a live XR → observed resources still desired.
 - data sources: zero / many matches; rate-limit skip preserves all status.
 - consistency (`tests/test_xrd_consistency.py`, runs for every XRD): reference
-  `supported` fields exist in schema, `locked` fields absent, each `Forbidden` has a
-  CEL rule, four docs present and non-empty, composition has no inline Python.
+  `supported` fields exist in schema, every path in `examples/guardrail-baseline.yaml`
+  exists in schema, four docs present and non-empty, composition has no inline Python.
 
 ### Cluster rule — never break this
 
@@ -237,7 +285,7 @@ each XRD's TROUBLESHOOTING.md.
 
 | File | Must contain |
 |------|--------------|
-| README.md | what it is, minimal example, resources composed per cloud, guardrails in plain words, dependencies |
+| README.md | what it is, minimal example, resources composed per cloud, the suggested baseline Guardrail in plain words, dependencies |
 | USAGE.md | full field reference (from `reference.yaml`), examples minimal → full, Helm usage, deletionPolicy incl. how to delete a `Retain` resource, status fields |
 | IAM.md | per cloud: provider permissions (actions on which resources), function permissions for lookups |
 | TROUBLESHOOTING.md | failure states and their messages, how to read XR/MR conditions with `kubectl --context kind-xrd-registry`, emulator gaps |
@@ -245,7 +293,7 @@ each XRD's TROUBLESHOOTING.md.
 ## Definition of done (per XRD)
 
 - [ ] reference.yaml lists every module input
-- [ ] guardrails approved by the user
+- [ ] `examples/guardrail-baseline.yaml` written (suggestion for the platform team)
 - [ ] `make test`, `make render XRD=<name>`, `make e2e XRD=<name>` green
 - [ ] four docs written; examples apply cleanly
 - [ ] `charts/xrd-registry/values.yaml` has `xrds.<name>.enabled`

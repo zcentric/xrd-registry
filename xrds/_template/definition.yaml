@@ -28,9 +28,6 @@ spec:
             # one rule per implemented cloud
             - rule: "self.provider != 'aws' || has(self.aws)"
               message: "spec.aws is required when provider is aws"
-            # Forbidden guardrails go here, e.g.:
-            # - rule: "!has(self.aws.acl) || !(self.aws.acl in ['public-read','public-read-write'])"
-            #   message: "public ACLs are not allowed (platform guardrail)"
             properties:
               # ---- shared fields (same meaning on every cloud) ----
               name:
@@ -69,4 +66,8 @@ spec:
               id: { type: string }
               aws:
                 type: object
+                x-kubernetes-preserve-unknown-fields: true
+              guardrails:
+                type: object
+                description: Guardrails applied and exceptions used (audit).
                 x-kubernetes-preserve-unknown-fields: true

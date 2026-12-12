@@ -30,7 +30,7 @@
 1. **Dependency disappears on a live XR** (VpcLookup deleted/not ready while a Database exists): the function must keep emitting the already-observed composed resources using last-known values from XR status, never drop them (dropping = Crossplane deletes the RDS instance). Test in Task 7.
 2. **`provider: aws` with no `aws:` block, or `spec.name` invalid** (uppercase, >63 chars, `_`): rejected at admission with a readable message, not a function error. Tests in Task 2 (schema helper) and Task 5 (render + e2e).
 3. **Switching `deletionPolicy` on a live XR** (`Retain` → `Force`): MR `managementPolicies` and AWS deletion-protection fields update on the next reconcile, which is the documented delete path. Test in Task 2 (unit) and Task 7 (e2e).
-4. **Consumer tries a locked value via a field that does exist** (e.g. `aws.attachPolicy` with a policy allowing HTTP, `tags.managed-by: me`): guardrail pass wins. Defeat tests in Task 5.
+4. **Consumer tries to get around a lock** (own `policy` allowing HTTP while `attachDenyInsecureTransportPolicy` is locked, `tags.managed-by: me`): deny statement still in the merged policy, org tag wins. Tests in Task 5.
 5. **Rate-limited data-source skip**: when VpcLookup skips the AWS call, every status field is preserved byte-for-byte (otherwise dependents see empty IDs). Test in Task 6.
 
 ---
@@ -66,12 +66,14 @@ Throwaway-quality checks, keeper-quality scripts. **Stop condition:** if provide
 - Produces:
   - `naming.NAME_PATTERN = r'^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$'`; `naming.resource_name(base: str, suffix: str = '') -> str` (joins with `-`, ≤63 chars, raises `ValueError` otherwise).
   - `tags.org_tags(namespace: str, name: str) -> dict[str, str]`; `tags.merge(user: dict, org: dict) -> dict` (org wins).
-  - `guardrails.Locked(kind: str, path: str, value: Any)`, `guardrails.Forbidden(spec_path: str, values: list[str], message: str)`; both have `.apply(composite) -> None`. `Locked` sets `path` (dotted, e.g. `spec.forProvider.blockPublicAcls`) on every desired resource whose `kind` matches; `Forbidden` reads the XR spec path and on match calls `composite.results.fatal('GuardrailViolation', message)` and sets `composite.ready = False`.
+  - `guardrails.evaluate(spec: dict, name: str, namespace: str, ns_labels: dict, target_kind: str, guardrails: list[dict]) -> Evaluation` — pure, dicts in/out. `Evaluation` dataclass: `effective: dict` (defaults ← spec ← locked), `violations: list[str]`, `conflicts: list[str]`, `invalid: list[str]`, `applied: list[str]` (Guardrail names), `exceptions: list[str]` (exception names used). Contract: AGENTS.md "Guardrails" (reject, exceptions regex `fullmatch` on `spec.name`, fail closed).
+  - `guardrails.validate(guardrail: dict, target_schema: dict | None) -> list[str]` — problems with a Guardrail (unknown paths, bad regex, ignore keys not in locked/forbidden, unknown target).
   - `deletion.management_policies(policy: str) -> list[str]` — `Retain` → `['Observe','Create','Update','LateInitialize']`, `Delete`/`Force` → `['*']`; raises `ValueError` on anything else.
-  - `base.RegistryComposite(BaseComposite)`: class attrs `CLOUDS: dict[str, module]` (e.g. `{'aws': aws}`), `GUARDRAILS: dict[str, list]`, `OWNS_RESOURCES: bool = True`. `compose()` order: validate → `self.cloud.compose(self)` → set `managementPolicies` + org tags on every desired resource → `GUARDRAILS[provider]` apply → `status.message`. Helpers for cloud modules: `self.xr_name`, `self.cloud_spec` (= `spec.<provider>`), `self.deletion_policy`, `self.tags` (merged).
+  - `base.RegistryComposite(BaseComposite)`: class attrs `CLOUDS: dict[str, module]` (e.g. `{'aws': aws}`), `OWNS_RESOURCES: bool = True`. `compose()` order per AGENTS.md "Composition pattern": validate → require all `Guardrail` XRs + the XR's `Namespace` → `evaluate` → on violations/conflicts/invalid `results.fatal(...)` and return → `self.cloud.compose(self)` → `managementPolicies` + org tags → `status.guardrails`, `status.message`.
+  - `registry.xrds.guardrail.Guardrail` (cluster-scoped XRD `guardrails.platform.zcentric.com`, files `xrds/guardrail/**`): requires all `CompositeResourceDefinition`s, finds the target by `spec.names.kind`, publishes `status.valid: bool`, `status.problems: [str]` from `validate`. Helpers for cloud modules: `self.xr_name`, `self.cloud_spec` (= `spec.<provider>`), `self.deletion_policy`, `self.tags` (merged).
   - `tests/conftest.py`: fixture `render(xr: str|dict, composition: str, observed: list[dict] = [], required: list[dict] = []) -> dict` returning `{'xr': {...}, 'resources': {name: dict}, 'results': [...]}` by shelling out to `function-pythonic render --python-path python` with temp files.
 
-- [ ] **Step 1: Failing unit tests** for naming/tags/deletion/guardrails, e.g.:
+- [ ] **Step 1: Failing unit tests** for naming/tags/deletion/guardrails — guardrail cases: lock filled when unset; same value OK; different value → violation naming field, value, Guardrail; forbidden value; deletionPolicy not allowed; defaults; namespaceSelector; exception regex fullmatch (partial match must NOT exempt); exception namespace filter; two Guardrails conflicting; invalid Guardrail → every target XR gets `invalid` (fail closed). E.g.:
 
 ```python
 def test_resource_name_too_long():
@@ -83,7 +85,7 @@ def test_retain_has_no_delete():
 ```
 - [ ] **Step 2: Run** `.venv/bin/pytest tests/core -q` → FAIL (import errors).
 - [ ] **Step 3: Implement** naming, tags, deletion, guardrails.
-- [ ] **Step 4: Render tests** on the `_echo` XRD (composes one `s3.aws.m.upbound.io` Bucket): `test_org_tags_applied`, `test_retain_policy_on_mr`, `test_switch_retain_to_force_updates_mr` (render twice with different `deletionPolicy`, assert `managementPolicies` changes — Review Focus 3), `test_locked_beats_cloud_code` (echo `aws.py` sets a field a `Locked` overrides), `test_forbidden_is_fatal`.
+- [ ] **Step 4: Render tests** on the `_echo` XRD (composes one `s3.aws.m.upbound.io` Bucket): `test_org_tags_applied`, `test_retain_policy_on_mr`, `test_switch_retain_to_force_updates_mr` (render twice with different `deletionPolicy`, assert `managementPolicies` changes — Review Focus 3), `test_guardrail_violation_is_fatal_and_composes_nothing`, `test_locked_value_reaches_mr`, `test_guardrail_xr_reports_unknown_path`.
 - [ ] **Step 5: Implement `base.py`**; all `tests/core` pass.
 - [ ] **Step 6: Commit** — `feat: registry core package (naming, tags, guardrails, deletion, base)`
 
@@ -124,7 +126,7 @@ def test_retain_has_no_delete():
 
 ### Task 5: Bucket XRD (built with the new-xrd skill)
 
-Run the `new-xrd` skill for "S3 bucket on AWS". **User gates:** module choice (expected `terraform-aws-modules/s3-bucket/aws`) and approval of the locked/forbidden list.
+Run the `new-xrd` skill for "S3 bucket on AWS". **User gate:** module choice — answered: `terraform-aws-modules/s3-bucket/aws` 5.18.0. Guardrails are the platform team's (deployed `Guardrail`s), not a build-time gate.
 
 **Files:**
 - Create: `xrds/bucket/**` (from `_template`), `python/registry/xrds/bucket/{__init__.py,aws.py,guardrails.py}`, `tests/xrds/test_bucket_render.py`, `tests/e2e/test_bucket.py`
@@ -133,9 +135,9 @@ Run the `new-xrd` skill for "S3 bucket on AWS". **User gates:** module choice (e
 **Interfaces:**
 - Consumes: `RegistryComposite`, `Locked`, `Forbidden`, `render` fixture.
 - Produces: `registry.xrds.bucket.Bucket`; status `status.aws.arn`, `status.aws.bucketDomainName`, `status.id`.
-- Proposed guardrails (for user approval): Locked — BucketPublicAccessBlock all four flags `true`; BucketOwnershipControls `BucketOwnerEnforced`; BucketPolicy statement denying `aws:SecureTransport=false` (merged into any user `policy`); SSE default `aws:kms` or `AES256` always on. Forbidden — `aws.acl` in `public-read`, `public-read-write`, `authenticated-read`. Deletion: `Force` → `forceDestroy: true`.
+- Suggested `examples/guardrail-baseline.yaml` (platform team decides; not installed): locked public-access-block inputs `true`, `objectOwnership: BucketOwnerEnforced`, `attachDenyInsecureTransportPolicy`/`attachRequireLatestTlsPolicy: true`; default SSE `AES256`; forbidden public ACLs. Deletion: `Force` → `forceDestroy: true`.
 
-- [ ] **Step 1: Failing render tests**: `test_minimal_composes_bucket_pab_policy_ownership`, `test_user_policy_keeps_deny_insecure` (user policy with `Allow *` → output still contains the deny statement — Review Focus 4), `test_user_cannot_override_org_tag`, `test_force_sets_force_destroy`, `test_public_acl_fatal`.
+- [ ] **Step 1: Failing render tests**: `test_minimal_composes_bucket`, `test_baseline_guardrail_locks_reach_mrs`, `test_user_policy_merged_with_deny_insecure` (user policy + `attachDenyInsecureTransportPolicy` → one policy doc containing both — Review Focus 4), `test_user_cannot_override_org_tag`, `test_force_sets_force_destroy`, `test_public_acl_rejected_by_baseline`, `test_exception_allows_public_acl_for_matching_name`.
 - [ ] **Step 2: Schema tests** (add to `test_bucket_render.py`, validate examples against `definition.yaml` openAPI + CEL via `crossplane beta validate` or kind dry-run): `provider: aws` without `aws:` rejected; `spec.name: My_Bucket` rejected (Review Focus 2).
 - [ ] **Step 3: Implement** per skill; `make test render XRD=bucket` green; consistency test green.
 - [ ] **Step 4: e2e** `tests/e2e/test_bucket.py`: apply minimal → Ready; boto3 against emulator asserts PAB flags, ownership, policy contains `aws:SecureTransport`; apply public-acl XR → rejected; delete with `Retain` → bucket still exists; new XR with `Force` + one object → delete → bucket gone.

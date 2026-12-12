@@ -1,7 +1,7 @@
 """AWS rendering for __KIND__. Build MRs from c.cloud_spec only.
 
-Tags, managementPolicies and guardrails are applied by RegistryComposite afterwards;
-do not set them here.
+c.cloud_spec already has Guardrail defaults/locks applied. Tags and
+managementPolicies are applied by RegistryComposite afterwards; do not set them here.
 """
 
 

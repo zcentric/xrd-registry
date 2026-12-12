@@ -15,7 +15,8 @@ $K describe <mr-kind> <mr> -n <ns>        # provider error
 | Message / condition | Cause | Fix |
 |---------------------|-------|-----|
 | `spec.aws is required when provider is aws` | missing cloud block | add `spec.aws` |
-| `GuardrailViolation: …` | a forbidden value was requested | the value is not allowed by platform policy |
+| `GuardrailViolation: …` | a field is locked to another value, a value is forbidden, or the deletionPolicy isn't allowed | change the XR, or ask the platform team for an exception in the named Guardrail |
+| `GuardrailConflict` / `GuardrailInvalid` | two Guardrails disagree / a Guardrail is broken | platform team: `kubectl get guardrails`, read status |
 | <XRD-specific> | | |
 
 ## Deletion didn't delete
