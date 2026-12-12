@@ -13,6 +13,7 @@ cross-cloud spec in your Helm chart, platform policy enforced underneath.
 | [Bucket](xrds/bucket/README.md) | aws | resource | README, USAGE, IAM, TROUBLESHOOTING |
 | [Cache](xrds/cache/README.md) | aws, gcp | resource (needs a NetworkLookup) | README, USAGE, IAM, TROUBLESHOOTING |
 | [Queue](xrds/queue/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
+| [Topic](xrds/topic/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
 | [NetworkLookup](xrds/networklookup/README.md) | aws, gcp | data source | README, USAGE, IAM, TROUBLESHOOTING |
 | [KeyLookup](xrds/keylookup/README.md) | aws, gcp | data source | README, USAGE, IAM, TROUBLESHOOTING |
 | [Guardrail](xrds/guardrail/README.md) | — | platform policy (cluster-scoped) | README, USAGE, IAM, TROUBLESHOOTING |
@@ -42,6 +43,7 @@ The chart does **not** install them; copy and adapt.
 | [Bucket](xrds/bucket/examples/guardrail-baseline.yaml) | no public access or public ACLs, `BucketOwnerEnforced`, HTTPS only with TLS 1.2+, `deletionPolicy` Retain or Delete | versioning, AES256 with Bucket Keys, `Retain` | [USAGE](xrds/bucket/USAGE.md#baseline-guardrail) |
 | [Cache](xrds/cache/examples/guardrail-baseline.yaml) | TLS in transit, auth, high availability, AWS at-rest encryption and its own security group, no `preferred` TLS mode, no EOL engines (2.8–5.0), `deletionPolicy` Retain or Delete | Sunday 06:00 maintenance window with pending updates applied, daily snapshots (AWS 7 days, GCP Redis RDB every 12h), `Retain` | [USAGE](xrds/cache/USAGE.md#baseline-guardrail) |
 | [Queue](xrds/queue/examples/guardrail-baseline.yaml) | AWS encryption at rest (SQS-managed unless a key is set), no `allowAll` redrive into a dead-letter queue, no project-wide Pub/Sub grants from a queue (GCP), `deletionPolicy` Retain or Delete | a dead-letter queue after 5 deliveries, kept 14 days on AWS, `Retain` | [USAGE](xrds/queue/USAGE.md#baseline-guardrail) |
+| [Topic](xrds/topic/examples/guardrail-baseline.yaml) | SHA256 message signatures (AWS), no project-wide Pub/Sub grants from a topic (GCP), `deletionPolicy` Retain or Delete | AWS encryption at rest with `alias/aws/sns` unless a key is set, `Retain` | [USAGE](xrds/topic/USAGE.md#baseline-guardrail) |
 
 GCP Memcached has neither TLS nor auth, so the Cache baseline rejects it unless an
 exception ignores `transitEncryption` and `auth` and the cache sets both to `false`.
@@ -49,7 +51,7 @@ exception ignores `transitEncryption` and `auth` and the cache sets both to `fal
 ### Customer-managed keys
 
 The baselines carry a commented lock for a customer-managed key, used for
-encryption at rest (S3 SSE-KMS; ElastiCache / Memorystore CMEK; SQS / Pub/Sub):
+encryption at rest (S3 SSE-KMS; ElastiCache / Memorystore CMEK; SQS / SNS / Pub/Sub):
 
 - `encryptionKey: { aws: <key ARN>, gcp: <key name> }`: one key per cloud. Keys are
   regional, so use one Guardrail per region, scoped with `namespaceSelector`.

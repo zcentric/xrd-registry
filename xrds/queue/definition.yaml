@@ -123,11 +123,10 @@ spec:
                 properties:
                   aws:
                     type: string
-                    description: 'KMS key ARN (arn:aws:kms:<region>:<account>:key/<id>): aws.atRestEncryptionEnabled + aws.kmsKeyArn.'
+                    description: 'KMS key ARN (arn:aws:kms:<region>:<account>:key/<id>): aws.kmsMasterKeyId (and the dead-letter queue).'
                   gcp:
                     type: string
-                    description: 'Cloud KMS key (projects/<p>/locations/<region>/keyRings/<ring>/cryptoKeys/<key>): gcp.redis.customerManagedKey,
-                      gcp.redisCluster.kmsKey, gcp.valkey.kmsKey.'
+                    description: 'Cloud KMS key (projects/<p>/locations/<region>/keyRings/<ring>/cryptoKeys/<key>): gcp.topicKmsKeyName.'
               aws:
                 type: object
                 properties:

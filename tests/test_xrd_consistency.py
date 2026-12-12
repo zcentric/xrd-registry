@@ -114,6 +114,7 @@ UNSCOPED = {
     'SecurityGroupRulePrefixLists': 'using (not changing) prefix lists',
     'LogDelivery': 'log delivery APIs have no resource',
     'ServiceLinkedRole': 'scoped by iam:AWSServiceName',
+    'SubscriptionsUntaggable': 'SNS subscriptions cannot be tagged (creating one is scoped by its topic: sns:Subscribe)',
 }
 READ = ('Describe', 'Get', 'List')
 

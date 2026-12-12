@@ -1,0 +1,39 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Topic
+metadata:
+  name: orders
+  namespace: default
+spec:
+  name: example-orders
+  provider: aws
+  deletionPolicy: Delete
+  writeConnectionSecretToRef:
+    name: orders-topic            # default: topic-orders
+  tags:
+    team: orders
+  aws:
+    region: us-east-1
+    displayName: Orders
+    kmsMasterKeyId: alias/aws/sns
+    signatureVersion: 2
+    tracingConfig: Active
+    sqsFeedback:
+      failureRoleArn: arn:aws:iam::111122223333:role/sns-delivery-status
+      successRoleArn: arn:aws:iam::111122223333:role/sns-delivery-status
+      successSampleRate: 10
+    topicPolicyStatements:
+      publish:
+        sid: AllowOrdersServicePublish
+        actions: [sns:Publish]
+        principals:
+        - type: AWS
+          identifiers: ["arn:aws:iam::111122223333:role/orders-service"]
+    subscriptions:
+      billing:                    # an SQS queue; its own policy must let this topic send (Queue aws.queuePolicyStatements)
+        protocol: sqs
+        endpoint: arn:aws:sqs:us-east-1:111122223333:example-billing
+        rawMessageDelivery: true
+        filterPolicy: '{"type": ["order.paid"]}'
+      audit:
+        protocol: https
+        endpoint: https://audit.example.com/sns

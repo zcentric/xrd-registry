@@ -1,0 +1,10 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Topic
+metadata:
+  name: events
+  namespace: default
+spec:
+  name: example-events
+  provider: aws
+  aws:
+    region: us-east-1

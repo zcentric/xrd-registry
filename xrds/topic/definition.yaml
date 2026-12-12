@@ -1,0 +1,572 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: topics.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Namespaced
+  names:
+    kind: Topic
+    plural: topics
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - name: NAME
+      type: string
+      jsonPath: .spec.name
+    - name: PROVIDER
+      type: string
+      jsonPath: .spec.provider
+    - name: MESSAGE
+      type: string
+      jsonPath: .status.message
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required:
+            - name
+            - provider
+            x-kubernetes-validations:
+            - rule: self.provider != 'aws' || has(self.aws)
+              message: spec.aws is required when provider is aws
+            - rule: self.provider != 'gcp' || has(self.gcp)
+              message: spec.gcp is required when provider is gcp
+            properties:
+              name:
+                type: string
+                description: Name given to every composed resource.
+                pattern: ^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$
+                maxLength: 63
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: name is immutable
+              provider:
+                type: string
+                description: Cloud to build in.
+                enum:
+                - aws
+                - gcp
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: provider is immutable
+              tags:
+                type: object
+                description: Tags (AWS) / labels (GCP). managed-by, xr-namespace and xr-name are set by the platform.
+                additionalProperties:
+                  type: string
+                x-kubernetes-validations:
+                - rule: '!(''managed-by'' in self) && !(''xr-namespace'' in self) && !(''xr-name'' in self)'
+                  message: managed-by, xr-namespace and xr-name are platform tags and cannot be set
+              writeConnectionSecretToRef:
+                type: object
+                description: 'Secret the composition writes for apps (keys in USAGE.md). Default name: topic-<metadata.name>.'
+                properties:
+                  name:
+                    type: string
+                    pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+              deletionPolicy:
+                type: string
+                description: 'Delete: removed with the XR. Retain (default): protected, left in the cloud. Force: removed, bypassing
+                  protection (data loss).'
+                enum:
+                - Delete
+                - Retain
+                - Force
+              encryptionKeyRef:
+                type: object
+                required:
+                - name
+                description: A KeyLookup in this namespace whose key fills encryptionKey.<cloud> (when set, the two must be the same
+                  key). The XR waits, keeping what exists, while the lookup isn't ready.
+                properties:
+                  name:
+                    type: string
+              encryptionKey:
+                type: object
+                description: 'Customer-managed key for messages at rest, per cloud (the XR uses its own cloud''s entry), usually locked
+                  by a platform Guardrail. Keys are regional; a key in another region is rejected. AWS: aws.kmsMasterKeyId of the topic;
+                  GCP: gcp.topicKmsKeyName.'
+                properties:
+                  aws:
+                    type: string
+                    description: 'KMS key ARN (arn:aws:kms:<region>:<account>:key/<id>): aws.kmsMasterKeyId.'
+                  gcp:
+                    type: string
+                    description: 'Cloud KMS key (projects/<p>/locations/<region>/keyRings/<ring>/cryptoKeys/<key>): gcp.topicKmsKeyName.'
+              aws:
+                type: object
+                properties:
+                  applicationFeedback:
+                    type: object
+                    properties:
+                      failureRoleArn:
+                        type: string
+                      successRoleArn:
+                        type: string
+                      successSampleRate:
+                        type: number
+                    description: 'Map of IAM role ARNs and sample rate for success and failure feedback (TF: application_feedback)'
+                  archivePolicy:
+                    type: string
+                    description: 'The message archive policy for FIFO topics (TF: archive_policy)'
+                  contentBasedDeduplication:
+                    type: boolean
+                    description: 'Boolean indicating whether or not to enable content-based deduplication for FIFO topics Module default:
+                      false. (TF: content_based_deduplication)'
+                  createTopicPolicy:
+                    type: boolean
+                    description: 'Determines whether an SNS topic policy is created Module default: true. (TF: create_topic_policy)'
+                  deliveryPolicy:
+                    type: string
+                    description: 'The SNS delivery policy (TF: delivery_policy)'
+                  displayName:
+                    type: string
+                    description: 'The display name for the SNS topic (TF: display_name)'
+                  enableDefaultTopicPolicy:
+                    type: boolean
+                    description: 'Specifies whether to enable the default topic policy. Defaults to `true` Module default: true. (TF:
+                      enable_default_topic_policy)'
+                  fifoThroughputScope:
+                    type: string
+                    description: 'Enables higher throughput for FIFO topics by adjusting the scope of deduplication. This attribute
+                      has two possible values, Topic and MessageGroup (TF: fifo_throughput_scope)'
+                  fifoTopic:
+                    type: boolean
+                    description: 'Boolean indicating whether or not to create a FIFO (first-in-first-out) topic Module default: false.
+                      (TF: fifo_topic)'
+                    x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: fifoTopic is immutable (SNS replaces the topic)
+                  firehoseFeedback:
+                    type: object
+                    properties:
+                      failureRoleArn:
+                        type: string
+                      successRoleArn:
+                        type: string
+                      successSampleRate:
+                        type: number
+                    description: 'Map of IAM role ARNs and sample rate for success and failure feedback (TF: firehose_feedback)'
+                  httpFeedback:
+                    type: object
+                    properties:
+                      failureRoleArn:
+                        type: string
+                      successRoleArn:
+                        type: string
+                      successSampleRate:
+                        type: number
+                    description: 'Map of IAM role ARNs and sample rate for success and failure feedback (TF: http_feedback)'
+                  kmsMasterKeyId:
+                    type: string
+                    description: 'The ID of an AWS-managed customer master key (CMK) for Amazon SNS or a custom CMK (TF: kms_master_key_id)'
+                  lambdaFeedback:
+                    type: object
+                    properties:
+                      failureRoleArn:
+                        type: string
+                      successRoleArn:
+                        type: string
+                      successSampleRate:
+                        type: number
+                    description: 'Map of IAM role ARNs and sample rate for success and failure feedback (TF: lambda_feedback)'
+                  maximumMessageSize:
+                    type: number
+                    description: 'The maximum size, in bytes, of a message that can be published to the topic. Valid values are 1024
+                      to 1048576 (1 MiB). The default is 262144 (256 KiB). A topic with a maximum_message_size above 256 KiB must have
+                      100 or fewer subscriptions, and each subscription must be an Amazon SQS, Amazon Data Firehose, or AWS Lambda subscription
+                      (TF: maximum_message_size)'
+                  overrideTopicPolicyDocuments:
+                    type: array
+                    items:
+                      type: string
+                    description: 'List of IAM policy documents that are merged together into the exported document. In merging, statements
+                      with non-blank `sid`s will override statements with the same `sid` (TF: override_topic_policy_documents)'
+                  region:
+                    type: string
+                    description: 'Region where the resource(s) will be managed. Defaults to the Region set in the provider configuration
+                      (TF: region)'
+                  signatureVersion:
+                    type: number
+                    description: 'If SignatureVersion should be `1` (`SHA1`) or `2` (`SHA256`). The signature version corresponds to
+                      the hashing algorithm used while creating the signature of the notifications, subscription confirmations, or unsubscribe
+                      confirmation messages sent by Amazon SNS (TF: signature_version)'
+                  sourceTopicPolicyDocuments:
+                    type: array
+                    items:
+                      type: string
+                    description: 'List of IAM policy documents that are merged together into the exported document. Statements must
+                      have unique `sid`s (TF: source_topic_policy_documents)'
+                  sqsFeedback:
+                    type: object
+                    properties:
+                      failureRoleArn:
+                        type: string
+                      successRoleArn:
+                        type: string
+                      successSampleRate:
+                        type: number
+                    description: 'Map of IAM role ARNs and sample rate for success and failure feedback (TF: sqs_feedback)'
+                  subscriptions:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        confirmationTimeoutInMinutes:
+                          type: number
+                        deliveryPolicy:
+                          type: string
+                        endpoint:
+                          type: string
+                        endpointAutoConfirms:
+                          type: boolean
+                        filterPolicy:
+                          type: string
+                        filterPolicyScope:
+                          type: string
+                        protocol:
+                          type: string
+                        rawMessageDelivery:
+                          type: boolean
+                        redrivePolicy:
+                          type: string
+                        replayPolicy:
+                          type: string
+                        subscriptionRoleArn:
+                          type: string
+                      required:
+                      - endpoint
+                      - protocol
+                    description: 'A map of subscription definitions to create (TF: subscriptions)'
+                  topicPolicy:
+                    type: string
+                    description: 'An externally created fully-formed AWS policy as JSON (TF: topic_policy)'
+                  topicPolicyStatements:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        sid:
+                          type: string
+                        actions:
+                          type: array
+                          items:
+                            type: string
+                        notActions:
+                          type: array
+                          items:
+                            type: string
+                        effect:
+                          type: string
+                          description: 'Default: "Allow".'
+                        resources:
+                          type: array
+                          items:
+                            type: string
+                        notResources:
+                          type: array
+                          items:
+                            type: string
+                        principals:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              type:
+                                type: string
+                              identifiers:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                            - type
+                            - identifiers
+                        notPrincipals:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              type:
+                                type: string
+                              identifiers:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                            - type
+                            - identifiers
+                        condition:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              test:
+                                type: string
+                              variable:
+                                type: string
+                              values:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                            - test
+                            - variable
+                            - values
+                    description: 'A map of IAM policy [statements](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document#statement)
+                      for custom permission usage (TF: topic_policy_statements)'
+                  tracingConfig:
+                    type: string
+                    description: 'Tracing mode of an Amazon SNS topic. Valid values: `PassThrough`, `Active` (TF: tracing_config)'
+                required:
+                - region
+              gcp:
+                type: object
+                properties:
+                  bigquerySubscriptions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        table:
+                          type: string
+                        useTopicSchema:
+                          type: boolean
+                        useTableSchema:
+                          type: boolean
+                        writeMetadata:
+                          type: boolean
+                        dropUnknownFields:
+                          type: boolean
+                        ackDeadlineSeconds:
+                          type: number
+                        retainAckedMessages:
+                          type: boolean
+                        messageRetentionDuration:
+                          type: string
+                        enableMessageOrdering:
+                          type: boolean
+                        expirationPolicy:
+                          type: string
+                        filter:
+                          type: string
+                        deadLetterTopic:
+                          type: string
+                        maxDeliveryAttempts:
+                          type: number
+                        maximumBackoff:
+                          type: string
+                        minimumBackoff:
+                          type: string
+                        serviceAccountEmail:
+                          type: string
+                      required:
+                      - name
+                      - table
+                    description: 'The list of the Bigquery push subscriptions. (TF: bigquery_subscriptions)'
+                  cloudStorageSubscriptions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        bucket:
+                          type: string
+                        filenamePrefix:
+                          type: string
+                        filenameSuffix:
+                          type: string
+                        filenameDatetimeFormat:
+                          type: string
+                        maxDuration:
+                          type: string
+                        maxBytes:
+                          type: string
+                        maxMessages:
+                          type: string
+                        outputFormat:
+                          type: string
+                        writeMetadata:
+                          type: boolean
+                        useTopicSchema:
+                          type: boolean
+                        ackDeadlineSeconds:
+                          type: number
+                        retainAckedMessages:
+                          type: boolean
+                        messageRetentionDuration:
+                          type: string
+                        enableMessageOrdering:
+                          type: boolean
+                        expirationPolicy:
+                          type: string
+                        filter:
+                          type: string
+                        deadLetterTopic:
+                          type: string
+                        maxDeliveryAttempts:
+                          type: number
+                        maximumBackoff:
+                          type: string
+                        minimumBackoff:
+                          type: string
+                      required:
+                      - name
+                      - bucket
+                    description: 'The list of the Cloud Storage push subscriptions. (TF: cloud_storage_subscriptions)'
+                  grantBigqueryProjectRoles:
+                    type: boolean
+                    description: 'Specify true if you want to add bigquery.metadataViewer and bigquery.dataEditor roles to the default
+                      Pub/Sub SA. Module default: true. (TF: grant_bigquery_project_roles)'
+                  grantCloudStorageProjectRoles:
+                    type: boolean
+                    description: 'Specify true if you want to add storage.admin role to the default Pub/Sub SA. Module default: true.
+                      (TF: grant_cloud_storage_project_roles)'
+                  grantTokenCreator:
+                    type: boolean
+                    description: 'Specify true if you want to add token creator role to the default Pub/Sub SA. Module default: true.
+                      (TF: grant_token_creator)'
+                  messageStoragePolicy:
+                    type: object
+                    additionalProperties:
+                      x-kubernetes-preserve-unknown-fields: true
+                    description: 'A map of storage policies. Default - inherit from organization''s Resource Location Restriction policy.
+                      (TF: message_storage_policy)'
+                  pubsubSvcAccountEmail:
+                    type: string
+                    description: 'Specific Pub/Sub service agent email. This is useful if you are using non-standard service agents
+                      (or a non-default universe domain). Leave empty to use the default Google Cloud Platform service agent. (TF: pubsub_svc_account_email)'
+                  pullSubscriptions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        ackDeadlineSeconds:
+                          type: number
+                        expirationPolicy:
+                          type: string
+                        deadLetterTopic:
+                          type: string
+                        maxDeliveryAttempts:
+                          type: number
+                        retainAckedMessages:
+                          type: boolean
+                        messageRetentionDuration:
+                          type: string
+                        maximumBackoff:
+                          type: string
+                        minimumBackoff:
+                          type: string
+                        filter:
+                          type: string
+                        enableMessageOrdering:
+                          type: boolean
+                        serviceAccount:
+                          type: string
+                        enableExactlyOnceDelivery:
+                          type: boolean
+                      required:
+                      - name
+                    description: 'The list of the pull subscriptions. (TF: pull_subscriptions)'
+                  pushSubscriptions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        ackDeadlineSeconds:
+                          type: number
+                        pushEndpoint:
+                          type: string
+                        x-goog-version:
+                          type: string
+                        oidcServiceAccountEmail:
+                          type: string
+                        audience:
+                          type: string
+                        expirationPolicy:
+                          type: string
+                        deadLetterTopic:
+                          type: string
+                        retainAckedMessages:
+                          type: boolean
+                        messageRetentionDuration:
+                          type: string
+                        maxDeliveryAttempts:
+                          type: number
+                        maximumBackoff:
+                          type: string
+                        minimumBackoff:
+                          type: string
+                        filter:
+                          type: string
+                        enableMessageOrdering:
+                          type: boolean
+                        noWrapper:
+                          type: boolean
+                        writeMetadata:
+                          type: boolean
+                      required:
+                      - name
+                    description: 'The list of the push subscriptions. (TF: push_subscriptions)'
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      type:
+                        type: string
+                      definition:
+                        type: string
+                      encoding:
+                        type: string
+                    required:
+                    - name
+                    - type
+                    - definition
+                    - encoding
+                    description: 'Schema for the topic. (TF: schema)'
+                  subscriptionLabels:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: 'A map of labels to assign to every Pub/Sub subscription. (TF: subscription_labels)'
+                  topicKmsKeyName:
+                    type: string
+                    description: 'The resource name of the Cloud KMS CryptoKey to be used to protect access to messages published on
+                      this topic. (TF: topic_kms_key_name)'
+                  topicLabels:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: 'A map of labels to assign to the Pub/Sub topic. (TF: topic_labels)'
+                  topicMessageRetentionDuration:
+                    type: string
+                    description: 'The minimum duration in seconds to retain a message after it is published to the topic. (TF: topic_message_retention_duration)'
+          status:
+            type: object
+            properties:
+              message:
+                type: string
+              aws:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: The reference module's outputs (aws).
+              guardrails:
+                type: object
+                description: Guardrails applied and exceptions used (audit).
+                x-kubernetes-preserve-unknown-fields: true
+              gcp:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: The reference module's outputs (gcp).

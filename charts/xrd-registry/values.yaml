@@ -12,6 +12,8 @@ xrds:
     enabled: true
   queue:
     enabled: true
+  topic:
+    enabled: true
 
 # Read by compositions through the xrd-registry-settings ConfigMap.
 aws:

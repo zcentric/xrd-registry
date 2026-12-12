@@ -1,0 +1,10 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Topic
+metadata:
+  name: events
+  namespace: default
+spec:
+  name: example-events
+  provider: gcp
+  gcp:
+    grantTokenCreator: false      # module default true needs the Pub/Sub service agent (chart value gcp.projectNumber)

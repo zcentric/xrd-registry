@@ -1,0 +1,27 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Topic
+metadata:
+  name: orders
+  namespace: default
+spec:
+  name: example-orders
+  provider: gcp
+  deletionPolicy: Delete
+  writeConnectionSecretToRef:
+    name: orders-topic            # default: topic-orders
+  tags:
+    team: orders
+  gcp:
+    pubsubSvcAccountEmail: service-123456789012@gcp-sa-pubsub.iam.gserviceaccount.com
+    grantTokenCreator: false
+    topicMessageRetentionDuration: 86400s
+    messageStoragePolicy:
+      allowedPersistenceRegions: [us-central1]
+    pullSubscriptions:
+    - name: example-orders-billing
+      filter: attributes.type = "order.paid"
+      serviceAccount: billing-worker@my-project.iam.gserviceaccount.com
+    pushSubscriptions:
+    - name: example-orders-audit
+      pushEndpoint: https://audit.example.com/pubsub
+      oidcServiceAccountEmail: audit-push@my-project.iam.gserviceaccount.com

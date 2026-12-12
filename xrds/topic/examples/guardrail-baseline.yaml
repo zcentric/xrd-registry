@@ -1,0 +1,33 @@
+# Suggested baseline for Topic. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: topic-baseline
+spec:
+  target:
+    kind: Topic
+  locked:
+    # customer-managed keys for messages at rest: uncomment with your keys (one region per Guardrail for AWS; scope it
+    # with namespaceSelector). Each topic uses its own cloud's entry.
+    # encryptionKey:
+    #   aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+    #   gcp: projects/my-project/locations/global/keyRings/platform/cryptoKeys/topics
+    # Or, for every region at once: each topic uses its namespace's KeyLookup named platform-key.
+    # encryptionKeyRef: { name: platform-key }
+    aws:
+      # subscribers verify message signatures with SHA256, not SHA1 (ignored for FIFO topics)
+      signatureVersion: 2
+    gcp:
+      # project-wide roles for the Pub/Sub service agent: the platform grants them once per project, not per topic
+      grantTokenCreator: false
+      grantBigqueryProjectRoles: false
+      grantCloudStorageProjectRoles: false
+  defaults:
+    aws:
+      # SNS stores messages unencrypted unless a key is set: use the AWS-managed key when no customer key is given
+      kmsMasterKeyId: alias/aws/sns
+  forbidden: {}
+  deletionPolicy:
+    allowed: [Retain, Delete]
+    default: Retain
+  exceptions: []
