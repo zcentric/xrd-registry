@@ -1,0 +1,273 @@
+# Every input of each reference module appears exactly once. See AGENTS.md "reference.yaml".
+# Root module only: the serverless-cache and user-group submodules are not modelled.
+clouds:
+  aws:
+    module: terraform-aws-modules/elasticache/aws
+    version: 1.11.2
+    variables:
+    - name: apply_immediately
+      field: applyImmediately
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.applyImmediately
+    - name: at_rest_encryption_enabled
+      field: atRestEncryptionEnabled
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.atRestEncryptionEnabled
+    - name: auth_token
+      field: authTokenSecretRef
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.authTokenSecretRef
+    - name: auth_token_update_strategy
+      field: authTokenUpdateStrategy
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.authTokenUpdateStrategy
+    - name: auto_minor_version_upgrade
+      field: autoMinorVersionUpgrade
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.autoMinorVersionUpgrade
+    - name: automatic_failover_enabled
+      field: automaticFailoverEnabled
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.automaticFailoverEnabled
+    - name: availability_zone
+      field: availabilityZone
+      status: supported
+      mrField: Cluster.spec.forProvider.availabilityZone
+    - name: az_mode
+      field: azMode
+      status: supported
+      mrField: Cluster.spec.forProvider.azMode
+    - name: cluster_id
+      status: unsupported
+      reason: spec.name names the cluster (a cluster added to the replication group is <name>-member)
+    - name: cluster_mode
+      field: clusterMode
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.clusterMode
+    - name: cluster_mode_enabled
+      field: clusterModeEnabled
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.numNodeGroups, ReplicationGroup.spec.forProvider.automaticFailoverEnabled, parameter cluster-enabled=yes
+    - name: create
+      status: unsupported
+      reason: the XR existing is what creates the cache
+    - name: create_cluster
+      field: createCluster
+      status: supported
+      mrField: Cluster
+    - name: create_parameter_group
+      field: createParameterGroup
+      status: supported
+      mrField: ParameterGroup
+    - name: create_primary_global_replication_group
+      field: createPrimaryGlobalReplicationGroup
+      status: supported
+      mrField: GlobalReplicationGroup
+    - name: create_replication_group
+      field: createReplicationGroup
+      status: supported
+      mrField: ReplicationGroup
+    - name: create_secondary_global_replication_group
+      field: createSecondaryGlobalReplicationGroup
+      status: supported
+      mrField: ReplicationGroup joins globalReplicationGroupId (module "global" replication group)
+    - name: create_security_group
+      field: createSecurityGroup
+      status: supported
+      mrField: SecurityGroup
+    - name: create_subnet_group
+      field: createSubnetGroup
+      status: supported
+      mrField: SubnetGroup
+    - name: data_tiering_enabled
+      field: dataTieringEnabled
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.dataTieringEnabled
+    - name: description
+      field: description
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.description / GlobalReplicationGroup.spec.forProvider.globalReplicationGroupDescription
+    - name: engine
+      field: engine
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.engine
+    - name: engine_version
+      field: engineVersion
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.engineVersion
+    - name: final_snapshot_identifier
+      field: finalSnapshotIdentifier
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.finalSnapshotIdentifier / Cluster.spec.forProvider.finalSnapshotIdentifier (deletionPolicy Delete only)
+    - name: global_replication_group_id
+      field: globalReplicationGroupId
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.globalReplicationGroupId
+    - name: global_replication_group_id_suffix
+      field: globalReplicationGroupIdSuffix
+      status: supported
+      mrField: GlobalReplicationGroup.spec.forProvider.globalReplicationGroupIdSuffix
+    - name: ip_discovery
+      field: ipDiscovery
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.ipDiscovery
+    - name: kms_key_arn
+      field: kmsKeyArn
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.kmsKeyId
+    - name: log_delivery_configuration
+      field: logDeliveryConfiguration
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.logDeliveryConfiguration + cloudwatchlogs Group (one per key)
+    - name: maintenance_window
+      field: maintenanceWindow
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.maintenanceWindow
+    - name: multi_az_enabled
+      field: multiAzEnabled
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.multiAzEnabled
+    - name: network_type
+      field: networkType
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.networkType
+    - name: node_type
+      field: nodeType
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.nodeType
+    - name: notification_topic_arn
+      field: notificationTopicArn
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.notificationTopicArn
+    - name: num_cache_clusters
+      field: numCacheClusters
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.numCacheClusters
+    - name: num_cache_nodes
+      field: numCacheNodes
+      status: supported
+      mrField: Cluster.spec.forProvider.numCacheNodes
+    - name: num_node_groups
+      field: numNodeGroups
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.numNodeGroups
+    - name: outpost_mode
+      field: outpostMode
+      status: supported
+      mrField: Cluster.spec.forProvider.outpostMode
+    - name: parameter_group_description
+      field: parameterGroupDescription
+      status: supported
+      mrField: ParameterGroup.spec.forProvider.description
+    - name: parameter_group_family
+      field: parameterGroupFamily
+      status: supported
+      mrField: ParameterGroup.spec.forProvider.family
+    - name: parameter_group_name
+      field: parameterGroupName
+      status: supported
+      mrField: ParameterGroup name / ReplicationGroup.spec.forProvider.parameterGroupName
+    - name: parameters
+      field: parameters
+      status: supported
+      mrField: ParameterGroup.spec.forProvider.parameter
+    - name: port
+      field: port
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.port
+    - name: preferred_availability_zones
+      field: preferredAvailabilityZones
+      status: supported
+      mrField: Cluster.spec.forProvider.preferredAvailabilityZones
+    - name: preferred_cache_cluster_azs
+      field: preferredCacheClusterAzs
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.preferredCacheClusterAzs
+    - name: preferred_outpost_arn
+      field: preferredOutpostArn
+      status: supported
+      mrField: Cluster.spec.forProvider.preferredOutpostArn
+    - name: replicas_per_node_group
+      field: replicasPerNodeGroup
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.replicasPerNodeGroup
+    - name: replication_group_id
+      status: unsupported
+      reason: spec.name is the replication group id; adding a cluster to a replication group this XR does not own is not supported
+    - name: security_group_description
+      field: securityGroupDescription
+      status: supported
+      mrField: SecurityGroup.spec.forProvider.description
+    - name: security_group_ids
+      field: securityGroupIds
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.securityGroupIds
+    - name: security_group_name
+      field: securityGroupName
+      status: supported
+      mrField: SecurityGroup.spec.forProvider.name
+    - name: security_group_names
+      field: securityGroupNames
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.securityGroupNames
+    - name: security_group_rules
+      field: securityGroupRules
+      status: supported
+      mrField: SecurityGroupIngressRule / SecurityGroupEgressRule (one per key)
+    - name: security_group_tags
+      field: securityGroupTags
+      status: supported
+      mrField: SecurityGroup.spec.forProvider.tags
+    - name: security_group_use_name_prefix
+      status: unsupported
+      reason: 'Crossplane needs a deterministic name: the group is named securityGroupName, default spec.name'
+    - name: snapshot_arns
+      field: snapshotArns
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.snapshotArns
+    - name: snapshot_name
+      field: snapshotName
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.snapshotName
+    - name: snapshot_retention_limit
+      field: snapshotRetentionLimit
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.snapshotRetentionLimit
+    - name: snapshot_window
+      field: snapshotWindow
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.snapshotWindow
+    - name: subnet_group_description
+      field: subnetGroupDescription
+      status: supported
+      mrField: SubnetGroup.spec.forProvider.description
+    - name: subnet_group_name
+      field: subnetGroupName
+      status: supported
+      mrField: SubnetGroup external name / ReplicationGroup.spec.forProvider.subnetGroupName
+    - name: subnet_ids
+      field: subnetIds
+      status: supported
+      mrField: SubnetGroup.spec.forProvider.subnetIds
+    - name: tags
+      status: unsupported
+      reason: 'shared field: spec.tags'
+    - name: timeouts
+      status: unsupported
+      reason: Terraform operation timeouts; Crossplane keeps reconciling instead
+    - name: transit_encryption_enabled
+      field: transitEncryptionEnabled
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.transitEncryptionEnabled
+    - name: transit_encryption_mode
+      field: transitEncryptionMode
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.transitEncryptionMode
+    - name: user_group_ids
+      field: userGroupIds
+      status: supported
+      mrField: ReplicationGroup.spec.forProvider.userGroupIds
+    - name: vpc_id
+      field: vpcId
+      status: supported
+      mrField: SecurityGroup.spec.forProvider.vpcId

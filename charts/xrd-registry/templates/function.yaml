@@ -19,20 +19,41 @@ spec:
       template:
         spec:
           serviceAccountName: function-pythonic
+          {{- with .Values.function.hostAliases }}
+          hostAliases: {{- toYaml . | nindent 10 }}
+          {{- end }}
           containers:
           - name: package-runtime
             args:
             - --packages-configmaps
             - --packages-namespace={{ .Release.Namespace }}
+            {{- with .Values.function.pipInstall }}
+            - --pip-install={{ . }}
+            {{- end }}
             {{- range .Values.function.extraArgs }}
             - {{ . | quote }}
             {{- end }}
             env:
             - name: XRD_REGISTRY_NAMESPACE   # where the settings ConfigMap lives
               value: {{ .Release.Namespace }}
+            {{- with .Values.function.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- with .Values.function.volumeMounts }}
+            volumeMounts: {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.function.extraContainers }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
+          {{- with .Values.function.volumes }}
+          volumes: {{- toYaml . | nindent 10 }}
+          {{- end }}
   serviceAccountTemplate:
     metadata:
       name: function-pythonic
+      {{- with .Values.function.serviceAccountAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

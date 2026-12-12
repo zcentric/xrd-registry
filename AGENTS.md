@@ -158,8 +158,10 @@ class Bucket(RegistryComposite):
 Helpers cloud modules use: `self.xr_name`, `self.effective` (whole effective spec, plain
 dict), `self.cloud_spec` (`effective[provider]`), `self.deletion_policy`, `self.tags`;
 `self.setting(key)` (registry settings ConfigMap `xrd-registry-settings` from chart values,
-e.g. `awsAccountId`, `awsPartition`; None when unset); later for dependencies
-`self.require(...)`, `self.keep_observed()`. The base class sets
+e.g. `awsAccountId`, `awsPartition`; None when unset); `self.observed_status` (the XR's
+current status, plain dict); `self.requirements_pending` (True on the pass where
+function-pythonic is still fetching required resources: data sources skip cloud calls then);
+`self.require(kind, name)` (see Data sources and dependencies). The base class sets
 `managementPolicies` and `providerConfigRef` on every `*.m.upbound.io` resource.
 
 Cloud code rejects spec combinations the schema can't express by raising `ValueError`;
@@ -244,13 +246,24 @@ Rules:
 - Lookups must match exactly one object; zero or many → not ready, `status.message`
   says how many matched. Never pick one.
 - Consumers reference a data source by name in the same namespace
-  (`spec.<cloud>.<thing>Ref.name`) and read it with `self.require(...)`.
-- **Never drop observed resources because a dependency is missing.** If the
-  dependency is gone or not ready and the XR already has composed resources, call
-  `self.keep_observed()` and use last-known values copied into the consumer's own
-  status. Returning fewer desired resources makes Crossplane delete them.
-- First creation with the dependency not ready: compose nothing, not ready, message
-  names the dependency.
+  (`spec.<cloud>.<thing>Ref.name`) and read it with `self.require(kind, name)`: it returns
+  the dependency's `status` when it is Ready, else None. On None the cloud code just returns.
+- **Never drop observed resources because a dependency is missing.** The base handles
+  this: when any `require` returned None it discards the desired resources, calls
+  `self.keep_observed()` (re-desires every observed resource unchanged), keeps the XR's
+  last status and sets `status.message` to `Waiting for <Kind> <name>: <reason>`, not ready.
+  Returning fewer desired resources would make Crossplane delete them.
+- First creation with the dependency not ready: the same path composes nothing.
+- Example: `NetworkLookup` (data source) and `Cache` (`networkRef`).
+
+### Function cloud access
+
+Data sources call the cloud from the function pod. The chart installs boto3 at function
+start (`function.pipInstall`, needs PyPI egress) and gives the pod credentials via
+`function.serviceAccountAnnotations` (IRSA). Locally `hack/values-local.yaml` points the
+function at aws-emulator (`AWS_ENDPOINT_URL`, CA bundle, socat sidecar, hostAliases).
+Unit-test lookups with botocore `Stubber` patched into the module's `_client` (see
+`tests/xrds/test_networklookup_render.py`), never against a network.
 
 ## reference.yaml
 

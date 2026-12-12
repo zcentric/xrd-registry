@@ -25,6 +25,7 @@ class RegistryComposite(BaseComposite):
         spec = plain(self.spec) or {}
         self.xr_name = str(self.metadata.name)
         self.xr_namespace = str(self.metadata.namespace) if self.metadata.namespace else ''
+        self._waiting: list[str] = []
         provider = spec.get('provider')
 
         if provider not in self.CLOUDS:
@@ -54,6 +55,18 @@ class RegistryComposite(BaseComposite):
         except ValueError as e:  # cloud code rejects spec combinations the schema cannot express
             return self._reject('InvalidSpec', str(e))
 
+        if self._waiting:
+            # A dependency is missing/not ready. Never return fewer resources than exist (Crossplane
+            # would delete them): drop whatever cloud code started and re-desire what is observed.
+            for name in [n for n, _ in self.resources]:
+                del self.resources[name]
+            self.keep_observed()
+            for key, value in self.observed_status.items():  # last-known outputs (endpoints) stay published
+                if key not in ('conditions', 'message', 'guardrails'):
+                    self.status[key] = value
+            self.status.message = 'Waiting for ' + '; '.join(self._waiting)
+            self.ready = False
+
         if self.OWNS_RESOURCES:
             policies = management_policies(self.deletion_policy)
             for _, resource in self.resources:
@@ -64,6 +77,41 @@ class RegistryComposite(BaseComposite):
         self.status.guardrails = {'applied': ev.applied, 'exceptions': ev.exceptions}
         if not self.status.message:  # readiness itself is the Ready condition Crossplane derives
             self.status.message = 'Composed'
+
+    @property
+    def observed_status(self) -> dict:
+        """The XR's status as Crossplane last stored it (plain dict)."""
+        return plain(self.request.observed.composite.resource.status) or {}
+
+    @property
+    def requirements_pending(self) -> bool:
+        """True on a pass whose output Crossplane will discard: a required resource is not supplied yet.
+        Check it before expensive side effects (cloud API calls in lookups)."""
+        supplied = self.request.required_resources
+        return any(name not in supplied for name, _ in self.requireds)
+
+    def require(self, kind: str, name: str) -> dict | None:
+        """Status of a registry XR `kind`/`name` in this XR's namespace once it is Ready, else None.
+
+        On None, cloud code returns immediately; the base then keeps the observed resources
+        and reports what it is waiting for (AGENTS.md "Data sources and dependencies")."""
+        found = self.requireds[f'{kind.lower()}-{name}'](kind, API_VERSION, namespace=self.xr_namespace, name=name)
+        obj = plain(found[0].observed) if len(found) else None
+        status = (obj or {}).get('status') or {}
+        if any(c.get('type') == 'Ready' and c.get('status') == 'True' for c in status.get('conditions') or []):
+            return status
+        self._waiting.append(f'{kind} {name}: ' + ('not found' if obj is None else status.get('message') or 'not ready'))
+        return None
+
+    def keep_observed(self):
+        """Desire every observed composed resource exactly as it is."""
+        for name, observed in self.request.observed.resources:
+            o = plain(observed.resource) or {}
+            meta = o.get('metadata') or {}
+            self.resources[name] = {
+                'apiVersion': o.get('apiVersion'), 'kind': o.get('kind'),
+                'metadata': {k: meta[k] for k in ('name', 'labels', 'annotations') if k in meta},
+                'spec': o.get('spec') or {}}
 
     def setting(self, key: str) -> str | None:
         """A value from the registry settings ConfigMap (chart values), or None."""

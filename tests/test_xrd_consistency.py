@@ -7,7 +7,8 @@ import yaml
 from registry.core.guardrails import validate
 
 XRDS = sorted(p for p in Path('xrds').iterdir() if p.is_dir() and not p.name.startswith('_'))
-RESOURCE_XRDS = [p for p in XRDS if p.name != 'guardrail']
+DATA_XRDS = [p for p in XRDS if p.name.endswith('lookup')]
+RESOURCE_XRDS = [p for p in XRDS if p.name != 'guardrail' and p not in DATA_XRDS]
 DOCS = ('README.md', 'IAM.md', 'USAGE.md', 'TROUBLESHOOTING.md')
 
 
@@ -84,3 +85,16 @@ def test_baseline_guardrail_valid(xrd):
     _, schema = spec_schema(xrd)
     g = yaml.safe_load((xrd / 'examples' / 'guardrail-baseline.yaml').read_text())
     assert validate(g, schema) == []
+
+
+@pytest.mark.parametrize('xrd', DATA_XRDS, ids=lambda p: p.name)
+def test_data_source_shape(xrd):
+    d, schema = spec_schema(xrd)
+    assert d['spec']['names']['kind'].endswith('Lookup')
+    assert d['apiVersion'] == 'apiextensions.crossplane.io/v2' and d['spec']['scope'] == 'Namespaced'
+    props = schema['properties']
+    assert 'deletionPolicy' not in props and 'provider' in schema['required']
+    for cloud in props['provider']['enum']:
+        assert cloud in props and any(f"has(self.{cloud})" in r['rule'] for r in schema['x-kubernetes-validations'])
+    status = d['spec']['versions'][0]['schema']['openAPIV3Schema']['properties']['status']['properties']
+    assert {'found', 'lastChecked', 'message'} <= set(status)

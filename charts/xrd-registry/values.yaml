@@ -4,6 +4,10 @@ xrds:
     enabled: true
   bucket:
     enabled: true
+  cache:
+    enabled: true
+  networklookup:
+    enabled: true
 
 # Read by compositions through the xrd-registry-settings ConfigMap.
 aws:
@@ -21,3 +25,14 @@ function:
   # Set false to bring your own (it must pass --packages-configmaps).
   createRuntimeConfig: true
   extraArgs: []
+  # Lookup XRDs call cloud APIs from the function. The image has no SDKs, so they are pip
+  # installed at start (needs PyPI egress; air-gapped: build an image with them instead).
+  pipInstall: "boto3==1.44.23"
+  # Cloud credentials for lookups, e.g. IRSA: {eks.amazonaws.com/role-arn: arn:aws:iam::<acct>:role/<role>}
+  serviceAccountAnnotations: {}
+  # Extra pod wiring for the function (hack/values-local.yaml points it at aws-emulator).
+  env: []
+  volumeMounts: []
+  volumes: []
+  hostAliases: []
+  extraContainers: []

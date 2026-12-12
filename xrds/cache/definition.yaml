@@ -1,0 +1,478 @@
+# Cache: Redis OSS / Valkey / Memcached. Generated from xrds/_template + hack/tfschema.py, then typed by hand
+# where the module uses `any` (logDeliveryConfiguration, securityGroupRules) and for authTokenSecretRef/networkRef.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: caches.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Namespaced
+  names:
+    kind: Cache
+    plural: caches
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - name: NAME
+      type: string
+      jsonPath: .spec.name
+    - name: PROVIDER
+      type: string
+      jsonPath: .spec.provider
+    - name: ENDPOINT
+      type: string
+      jsonPath: .status.aws.replicationGroupPrimaryEndpointAddress
+    - name: MESSAGE
+      type: string
+      jsonPath: .status.message
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required:
+            - name
+            - provider
+            x-kubernetes-validations:
+            - rule: self.provider != 'aws' || has(self.aws)
+              message: spec.aws is required when provider is aws
+            properties:
+              name:
+                type: string
+                description: Replication group / cluster id. At most 40 characters (ElastiCache limit).
+                pattern: ^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$
+                maxLength: 40
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: name is immutable
+              provider:
+                type: string
+                description: Cloud to build in.
+                enum:
+                - aws
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: provider is immutable
+              tags:
+                type: object
+                description: Tags (AWS) / labels (GCP). managed-by, xr-namespace and xr-name are set by the platform.
+                additionalProperties:
+                  type: string
+                x-kubernetes-validations:
+                - rule: '!(''managed-by'' in self) && !(''xr-namespace'' in self) && !(''xr-name'' in self)'
+                  message: managed-by, xr-namespace and xr-name are platform tags and cannot be set
+              deletionPolicy:
+                type: string
+                description: 'Delete: removed with the XR. Retain (default): protected, left in the cloud. Force: removed,
+                  bypassing protection (data loss).'
+                enum:
+                - Delete
+                - Retain
+                - Force
+              aws:
+                type: object
+                required:
+                - region
+                description: Everything terraform-aws-modules/elasticache/aws 1.11.2 accepts (see reference.yaml). Module
+                  defaults apply to unset fields.
+                x-kubernetes-validations:
+                - rule: (has(self.createSubnetGroup) && !self.createSubnetGroup) || has(self.networkRef) || (has(self.subnetIds)
+                    && size(self.subnetIds) > 0)
+                  message: 'set networkRef or subnetIds (or createSubnetGroup: false with subnetGroupName)'
+                - rule: (has(self.createSecurityGroup) && !self.createSecurityGroup) || has(self.networkRef) || has(self.vpcId)
+                  message: 'set networkRef or vpcId (or createSecurityGroup: false)'
+                - rule: '!has(self.authTokenSecretRef) || !has(self.transitEncryptionEnabled) || self.transitEncryptionEnabled'
+                  message: authTokenSecretRef needs transitEncryptionEnabled
+                - rule: '!has(self.createParameterGroup) || !self.createParameterGroup || (has(self.parameterGroupFamily)
+                    && self.parameterGroupFamily != '''')'
+                  message: parameterGroupFamily is required when createParameterGroup is true
+                - rule: '!(has(self.createPrimaryGlobalReplicationGroup) && self.createPrimaryGlobalReplicationGroup && has(self.createSecondaryGlobalReplicationGroup)
+                    && self.createSecondaryGlobalReplicationGroup)'
+                  message: a replication group is either the global primary or a secondary, not both
+                - rule: '!has(self.createSecondaryGlobalReplicationGroup) || !self.createSecondaryGlobalReplicationGroup ||
+                    has(self.globalReplicationGroupId)'
+                  message: globalReplicationGroupId is required for a secondary
+                - rule: '(has(self.createReplicationGroup) && !self.createReplicationGroup) ? (has(self.createCluster) &&
+                    self.createCluster) : true'
+                  message: 'createReplicationGroup: false needs createCluster: true'
+                properties:
+                  applyImmediately:
+                    type: boolean
+                    description: 'Whether any database modifications are applied immediately, or during the next maintenance
+                      window. Default is `false` (TF: apply_immediately)'
+                  atRestEncryptionEnabled:
+                    type: boolean
+                    description: 'Whether to enable encryption at rest Module default: true. (TF: at_rest_encryption_enabled)'
+                  authTokenSecretRef:
+                    type: object
+                    required:
+                    - name
+                    - key
+                    description: 'Secret (same namespace) holding the AUTH token; needs transitEncryptionEnabled. Never put
+                      the token in the spec. (TF: auth_token)'
+                    properties:
+                      name:
+                        type: string
+                      key:
+                        type: string
+                  authTokenUpdateStrategy:
+                    type: string
+                    description: 'Strategy to use when updating the `auth_token`. Valid values are `SET`, `ROTATE`, and `DELETE`.
+                      Defaults to `ROTATE` (TF: auth_token_update_strategy)'
+                  autoMinorVersionUpgrade:
+                    type: boolean
+                    description: 'Specifies whether minor version engine upgrades will be applied automatically to the underlying
+                      Cache Cluster instances during the maintenance window. Only supported for engine type `redis` and `valkey`
+                      and if the engine version is 6 or higher. Defaults to `true` (TF: auto_minor_version_upgrade)'
+                  automaticFailoverEnabled:
+                    type: boolean
+                    description: 'Specifies whether a read-only replica will be automatically promoted to read/write primary
+                      if the existing primary fails. If true, Multi-AZ is enabled for this replication group. If false, Multi-AZ
+                      is disabled for this replication group. Must be enabled for Redis (cluster mode enabled) replication
+                      groups (TF: automatic_failover_enabled)'
+                  availabilityZone:
+                    type: string
+                    description: 'Availability Zone for the cache cluster. If you want to create cache nodes in multi-az,
+                      use `preferred_availability_zones` instead (TF: availability_zone)'
+                  azMode:
+                    type: string
+                    description: 'Whether the nodes in this Memcached node group are created in a single Availability Zone
+                      or created across multiple Availability Zones in the cluster''s region. Valid values for this parameter
+                      are `single-az` or `cross-az`, default is `single-az` (TF: az_mode)'
+                  clusterMode:
+                    type: string
+                    description: 'Specifies whether cluster mode is enabled or disabled. Valid values are enabled or disabled
+                      or compatible (TF: cluster_mode)'
+                  clusterModeEnabled:
+                    type: boolean
+                    description: 'Whether to enable Redis [cluster mode https://docs.aws.amazon.com/AmazonElastiCache/latest/red-ug/Replication.Redis-RedisCluster.html]
+                      Module default: false. (TF: cluster_mode_enabled)'
+                  createCluster:
+                    type: boolean
+                    description: 'Determines whether an ElastiCache cluster will be created or not Module default: false.
+                      (TF: create_cluster)'
+                  createParameterGroup:
+                    type: boolean
+                    description: 'Determines whether the ElastiCache parameter group will be created or not Module default:
+                      false. (TF: create_parameter_group)'
+                  createPrimaryGlobalReplicationGroup:
+                    type: boolean
+                    description: 'Determines whether an primary ElastiCache global replication group will be created Module
+                      default: false. (TF: create_primary_global_replication_group)'
+                  createReplicationGroup:
+                    type: boolean
+                    description: 'Determines whether an ElastiCache replication group will be created or not Module default:
+                      true. (TF: create_replication_group)'
+                  createSecondaryGlobalReplicationGroup:
+                    type: boolean
+                    description: 'Determines whether an secondary ElastiCache global replication group will be created Module
+                      default: false. (TF: create_secondary_global_replication_group)'
+                  createSecurityGroup:
+                    type: boolean
+                    description: 'Determines if a security group is created Module default: true. (TF: create_security_group)'
+                  createSubnetGroup:
+                    type: boolean
+                    description: 'Determines whether the Elasticache subnet group will be created or not Module default: true.
+                      (TF: create_subnet_group)'
+                  dataTieringEnabled:
+                    type: boolean
+                    description: 'Enables data tiering. Data tiering is only supported for replication groups using the `r6gd`
+                      node type. This parameter must be set to true when using `r6gd` nodes (TF: data_tiering_enabled)'
+                  description:
+                    type: string
+                    description: 'User-created description for the replication group (TF: description)'
+                  engine:
+                    type: string
+                    description: 'Name of the cache engine to be used for this cache cluster. Valid values are `memcached`,
+                      `redis`, or `valkey` Module default: "redis". (TF: engine)'
+                  engineVersion:
+                    type: string
+                    description: 'Version number of the cache engine to be used. If not set, defaults to the latest version
+                      (TF: engine_version)'
+                  finalSnapshotIdentifier:
+                    type: string
+                    description: '(Redis only) Name of your final cluster snapshot. If omitted, no final snapshot will be
+                      made (TF: final_snapshot_identifier)'
+                  globalReplicationGroupId:
+                    type: string
+                    description: 'The ID of the global replication group to which this replication group should belong (TF:
+                      global_replication_group_id)'
+                  globalReplicationGroupIdSuffix:
+                    type: string
+                    description: 'The ID suffix of the global replication group (TF: global_replication_group_id_suffix)'
+                  ipDiscovery:
+                    type: string
+                    description: 'The IP version to advertise in the discovery protocol. Valid values are `ipv4` or `ipv6`
+                      (TF: ip_discovery)'
+                  kmsKeyArn:
+                    type: string
+                    description: 'The ARN of the key that you wish to use if encrypting at rest. If not supplied, uses service
+                      managed encryption. Can be specified only if `at_rest_encryption_enabled = true` (TF: kms_key_arn)'
+                  logDeliveryConfiguration:
+                    type: object
+                    description: '(Redis OSS or Valkey) Specifies the destination and format of Redis OSS/Valkey SLOWLOG or
+                      Redis OSS/Valkey Engine Log Module default: {"slow-log": {"destination_type": "cloudwatch-logs", "log_format":
+                      "json"}}. (TF: log_delivery_configuration)'
+                    additionalProperties:
+                      type: object
+                      properties:
+                        destinationType:
+                          type: string
+                          enum:
+                          - cloudwatch-logs
+                          - kinesis-firehose
+                        destination:
+                          type: string
+                          description: Log group / Firehose stream; not needed when the log group is created here
+                        logFormat:
+                          type: string
+                          enum:
+                          - json
+                          - text
+                        logType:
+                          type: string
+                          description: 'slow-log or engine-log; default: the map key'
+                        createCloudwatchLogGroup:
+                          type: boolean
+                          description: default true (cloudwatch-logs only)
+                        cloudwatchLogGroupName:
+                          type: string
+                          description: default spec.name; group is /aws/elasticache/<this>
+                        cloudwatchLogGroupRetentionInDays:
+                          type: integer
+                          description: default 14
+                        cloudwatchLogGroupKmsKeyId:
+                          type: string
+                        cloudwatchLogGroupSkipDestroy:
+                          type: boolean
+                        cloudwatchLogGroupClass:
+                          type: string
+                        tags:
+                          type: object
+                          additionalProperties:
+                            type: string
+                  maintenanceWindow:
+                    type: string
+                    description: 'Specifies the weekly time range for when maintenance on the cache cluster is performed.
+                      The format is `ddd:hh24:mi-ddd:hh24:mi` (24H Clock UTC) (TF: maintenance_window)'
+                  multiAzEnabled:
+                    type: boolean
+                    description: 'Specifies whether to enable Multi-AZ Support for the replication group. If true, `automatic_failover_enabled`
+                      must also be enabled. Defaults to `false` Module default: false. (TF: multi_az_enabled)'
+                  networkRef:
+                    type: object
+                    required:
+                    - name
+                    description: A NetworkLookup in the same namespace supplying vpcId and subnetIds (explicit vpcId/subnetIds
+                      win).
+                    properties:
+                      name:
+                        type: string
+                      subnets:
+                        type: string
+                        enum:
+                        - elasticache
+                        - private
+                        - database
+                        - intra
+                        - public
+                        description: 'Subnet tier to use. Default: elasticache subnets if the VPC has any, else private.'
+                  networkType:
+                    type: string
+                    description: 'The IP versions for cache cluster connections. Valid values are `ipv4`, `ipv6` or `dual_stack`
+                      (TF: network_type)'
+                  nodeType:
+                    type: string
+                    description: 'The instance class used. For Memcached, changing this value will re-create the resource
+                      (TF: node_type)'
+                  notificationTopicArn:
+                    type: string
+                    description: 'ARN of an SNS topic to send ElastiCache notifications to (TF: notification_topic_arn)'
+                  numCacheClusters:
+                    type: number
+                    description: 'Number of cache clusters (primary and replicas) this replication group will have. If Multi-AZ
+                      is enabled, the value of this parameter must be at least 2. Updates will occur before other modifications.
+                      Conflicts with `num_node_groups`. Defaults to `1` (TF: num_cache_clusters)'
+                  numCacheNodes:
+                    type: number
+                    description: 'The initial number of cache nodes that the cache cluster will have. For Redis, this value
+                      must be 1. For Memcached, this value must be between 1 and 40. If this number is reduced on subsequent
+                      runs, the highest numbered nodes will be removed Module default: 1. (TF: num_cache_nodes)'
+                  numNodeGroups:
+                    type: number
+                    description: 'Number of node groups (shards) for this Redis replication group. Changing this number will
+                      trigger a resizing operation before other settings modifications (TF: num_node_groups)'
+                  outpostMode:
+                    type: string
+                    description: 'Specify the outpost mode that will apply to the cache cluster creation. Valid values are
+                      `single-outpost` and `cross-outpost`, however AWS currently only supports `single-outpost` mode (TF:
+                      outpost_mode)'
+                  parameterGroupDescription:
+                    type: string
+                    description: 'The description of the ElastiCache parameter group. Defaults to `Managed by Terraform` (TF:
+                      parameter_group_description)'
+                  parameterGroupFamily:
+                    type: string
+                    description: 'The family of the ElastiCache parameter group (TF: parameter_group_family)'
+                  parameterGroupName:
+                    type: string
+                    description: 'The name of the parameter group. If `create_parameter_group` is `true`, this is the name
+                      assigned to the parameter group created. Otherwise, this is the name of an existing parameter group
+                      (TF: parameter_group_name)'
+                  parameters:
+                    type: array
+                    description: 'List of ElastiCache parameters to apply (TF: parameters)'
+                    items:
+                      type: object
+                      required:
+                      - name
+                      - value
+                      properties:
+                        name:
+                          type: string
+                        value:
+                          type: string
+                  port:
+                    type: number
+                    description: 'The port number on which each of the cache nodes will accept connections. For Memcached
+                      the default is `11211`, and for Redis the default port is `6379` (TF: port)'
+                  preferredAvailabilityZones:
+                    type: array
+                    items:
+                      type: string
+                    description: 'List of the Availability Zones in which cache nodes are created (TF: preferred_availability_zones)'
+                  preferredCacheClusterAzs:
+                    type: array
+                    items:
+                      type: string
+                    description: 'List of EC2 availability zones in which the replication group''s cache clusters will be
+                      created. The order of the availability zones in the list is considered. The first item in the list will
+                      be the primary node. Ignored when updating (TF: preferred_cache_cluster_azs)'
+                  preferredOutpostArn:
+                    type: string
+                    description: '(Required if `outpost_mode` is specified) The outpost ARN in which the cache cluster will
+                      be created (TF: preferred_outpost_arn)'
+                  region:
+                    type: string
+                  replicasPerNodeGroup:
+                    type: number
+                    description: 'Number of replica nodes in each node group. Changing this number will trigger a resizing
+                      operation before other settings modifications. Valid values are 0 to 5 (TF: replicas_per_node_group)'
+                  securityGroupDescription:
+                    type: string
+                    description: 'Description of the security group created (TF: security_group_description)'
+                  securityGroupIds:
+                    type: array
+                    items:
+                      type: string
+                    description: 'One or more VPC security groups associated with the cache cluster (TF: security_group_ids)'
+                  securityGroupName:
+                    type: string
+                    description: 'Name to use on security group created (TF: security_group_name)'
+                  securityGroupNames:
+                    type: array
+                    items:
+                      type: string
+                    description: 'Names of one or more Amazon VPC security groups associated with this replication group (TF:
+                      security_group_names)'
+                  securityGroupRules:
+                    type: object
+                    description: 'Security group ingress and egress rules to add to the security group created (TF: security_group_rules)
+                      Port defaults to the cache port for ingress.'
+                    additionalProperties:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                          - ingress
+                          - egress
+                          description: default ingress
+                        ipProtocol:
+                          type: string
+                          description: default tcp
+                        cidrIpv4:
+                          type: string
+                        cidrIpv6:
+                          type: string
+                        description:
+                          type: string
+                        fromPort:
+                          type: integer
+                        toPort:
+                          type: integer
+                        prefixListId:
+                          type: string
+                        referencedSecurityGroupId:
+                          type: string
+                          description: '"self" = the group created here'
+                        tags:
+                          type: object
+                          additionalProperties:
+                            type: string
+                  securityGroupTags:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: 'A map of additional tags to add to the security group created (TF: security_group_tags)'
+                  snapshotArns:
+                    type: array
+                    items:
+                      type: string
+                    description: '(Redis only) Single-element string list containing an Amazon Resource Name (ARN) of a Redis
+                      RDB snapshot file stored in Amazon S3 (TF: snapshot_arns)'
+                  snapshotName:
+                    type: string
+                    description: '(Redis only) Name of a snapshot from which to restore data into the new node group. Changing
+                      `snapshot_name` forces a new resource (TF: snapshot_name)'
+                  snapshotRetentionLimit:
+                    type: number
+                    description: '(Redis only) Number of days for which ElastiCache will retain automatic cache cluster snapshots
+                      before deleting them (TF: snapshot_retention_limit)'
+                  snapshotWindow:
+                    type: string
+                    description: '(Redis only) Daily time range (in UTC) during which ElastiCache will begin taking a daily
+                      snapshot of your cache cluster. Example: `05:00-09:00` (TF: snapshot_window)'
+                  subnetGroupDescription:
+                    type: string
+                    description: 'Description for the Elasticache subnet group (TF: subnet_group_description)'
+                  subnetGroupName:
+                    type: string
+                    description: 'The name of the subnet group. If `create_subnet_group` is `true`, this is the name assigned
+                      to the subnet group created. Otherwise, this is the name of an existing subnet group (TF: subnet_group_name)'
+                  subnetIds:
+                    type: array
+                    items:
+                      type: string
+                    description: 'List of VPC Subnet IDs for the Elasticache subnet group (TF: subnet_ids)'
+                  transitEncryptionEnabled:
+                    type: boolean
+                    description: 'Enable encryption in-transit Module default: true. (TF: transit_encryption_enabled)'
+                  transitEncryptionMode:
+                    type: string
+                    description: 'A setting that enables clients to migrate to in-transit encryption with no downtime. Valid
+                      values are `preferred` and `required` (TF: transit_encryption_mode)'
+                  userGroupIds:
+                    type: array
+                    items:
+                      type: string
+                    description: 'User Group ID to associate with the replication group. Only a maximum of one (1) user group
+                      ID is valid (TF: user_group_ids)'
+                  vpcId:
+                    type: string
+                    description: 'Identifier of the VPC where the security group will be created (TF: vpc_id)'
+          status:
+            type: object
+            properties:
+              message:
+                type: string
+              aws:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              guardrails:
+                type: object
+                description: Guardrails applied and exceptions used (audit).
+                x-kubernetes-preserve-unknown-fields: true

@@ -10,7 +10,7 @@ spec:
     secretRef: { namespace: crossplane-system, name: aws-emulator-creds, key: credentials }
   endpoint:
     # add a service here when an XRD starts using its sub-provider
-    services: [s3, s3control, sts, ec2, rds, iam, kms, secretsmanager]
+    services: [s3, s3control, sts, ec2, rds, iam, kms, secretsmanager, elasticache, logs]
     source: Custom
     hostnameImmutable: true
     url:

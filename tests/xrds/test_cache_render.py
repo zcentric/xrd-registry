@@ -1,0 +1,187 @@
+"""Render tests for Cache (aws). Guardrail engine behaviour itself is covered in tests/core."""
+from pathlib import Path
+
+import yaml
+
+from harness import fatal, run
+
+CACHE = 'registry.xrds.cache.Cache'
+EX = Path('xrds/cache/examples')
+API = 'platform.zcentric.com/v1alpha1'
+NS = {'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': 'default'}}
+
+
+def network(name='main', ready=True, **aws):
+    return {'apiVersion': API, 'kind': 'NetworkLookup', 'metadata': {'name': name, 'namespace': 'default'},
+            'status': {'conditions': [{'type': 'Ready', 'status': 'True' if ready else 'False'}],
+                       'message': 'Found vpc-1' if ready else '0 VPCs match tags',
+                       'aws': {'vpcId': 'vpc-1', 'elasticacheSubnets': ['sub-c1', 'sub-c2'],
+                               'privateSubnets': ['sub-p1', 'sub-p2'], **aws}}}
+
+
+CLUSTER = [NS, network()]
+
+
+def example(name):
+    return yaml.safe_load((EX / f'{name}.yaml').read_text())
+
+
+def xr(aws=None, **spec):
+    x = example('minimal')
+    x['spec'].update(spec)
+    x['spec']['aws'].update(aws or {})
+    return x
+
+
+def live(out):
+    """Observed state after everything from `out` was created: each MR has an id and arn."""
+    return {k: {**v, 'status': {'atProvider': {'id': f'{k}-id', 'arn': f'arn:{k}', 'primaryEndpointAddress': f'{k}.cache'}}}
+            for k, v in out['resources'].items()}
+
+
+def render(x, cluster=CLUSTER, rounds=3):
+    """Render like successive reconciles: each round observes what the previous one desired."""
+    out = run(x, CACHE, cluster=cluster)
+    for _ in range(rounds - 1):
+        if fatal(out):
+            break
+        out = run(x, CACHE, observed=live(out), cluster=cluster)
+    return out
+
+
+def fp(out, key):
+    return out['resources'][key]['spec']['forProvider']
+
+
+def test_first_render_waits_for_dependencies():
+    out = run(example('minimal'), CACHE, cluster=CLUSTER)
+    assert not fatal(out)
+    assert set(out['resources']) == {'security-group', 'subnet-group', 'log-group-slow-log'}
+    assert fp(out, 'security-group')['vpcId'] == 'vpc-1' and fp(out, 'security-group')['name'] == 'example-sessions'
+    assert fp(out, 'subnet-group')['subnetIds'] == ['sub-c1', 'sub-c2']
+    assert out['resources']['log-group-slow-log']['metadata']['annotations']['crossplane.io/external-name'] == \
+        '/aws/elasticache/example-sessions'
+
+
+def test_minimal_replication_group():
+    out = render(example('minimal'))
+    assert not fatal(out), fatal(out)
+    rg = fp(out, 'replication-group')
+    assert out['resources']['replication-group']['metadata']['annotations']['crossplane.io/external-name'] == 'example-sessions'
+    assert rg['engine'] == 'redis' and rg['port'] == 6379 and rg['description'] == 'Replication group'
+    assert rg['atRestEncryptionEnabled'] == 'true' and rg['transitEncryptionEnabled'] is True
+    assert rg['securityGroupIds'] == ['security-group-id'] and rg['subnetGroupName'] == 'subnet-group-id'
+    assert rg['logDeliveryConfiguration'] == [{'destination': 'log-group-slow-log-id', 'destinationType': 'cloudwatch-logs',
+                                               'logFormat': 'json', 'logType': 'slow-log'}]
+    assert 'finalSnapshotIdentifier' not in rg  # Retain never deletes
+    assert out['xr']['status']['aws']['replicationGroupPrimaryEndpointAddress'] == 'replication-group.cache'
+    assert out['xr']['status']['aws']['securityGroupId'] == 'security-group-id'
+
+
+def test_network_tier_choice_and_explicit_override():
+    no_cache_tier = [NS, network(elasticacheSubnets=[])]
+    assert fp(run(xr(), CACHE, cluster=no_cache_tier), 'subnet-group')['subnetIds'] == ['sub-p1', 'sub-p2']
+    out = run(xr({'networkRef': {'name': 'main', 'subnets': 'private'}}), CACHE, cluster=CLUSTER)
+    assert fp(out, 'subnet-group')['subnetIds'] == ['sub-p1', 'sub-p2']
+    out = run(xr({'subnetIds': ['sub-x'], 'vpcId': 'vpc-x'}), CACHE, cluster=CLUSTER)
+    assert fp(out, 'subnet-group')['subnetIds'] == ['sub-x'] and fp(out, 'security-group')['vpcId'] == 'vpc-x'
+    out = run(xr({'networkRef': {'name': 'main', 'subnets': 'intra'}}), CACHE, cluster=CLUSTER)
+    assert 'no intra subnets' in fatal(out)[0]
+
+
+def test_dependency_missing_on_create_composes_nothing():
+    out = run(example('minimal'), CACHE, cluster=[NS])
+    assert out['resources'] == {}
+    assert out['xr']['status']['message'] == 'Waiting for NetworkLookup main: not found'
+    out = run(example('minimal'), CACHE, cluster=[NS, network(ready=False)])
+    assert out['resources'] == {} and '0 VPCs match' in out['xr']['status']['message']
+
+
+def test_dependency_lost_keeps_live_resources():
+    observed = live(render(example('minimal')))
+    xr_live = {**example('minimal'), 'status': {'message': 'Composed', 'aws': {'replicationGroupPrimaryEndpointAddress': 'primary.example'}}}
+    out = run(xr_live, CACHE, observed=observed, cluster=[NS])
+    assert set(out['resources']) == set(observed)
+    assert out['resources']['subnet-group']['spec']['forProvider']['subnetIds'] == ['sub-c1', 'sub-c2']
+    assert 'Waiting for NetworkLookup main' in out['xr']['status']['message']
+    assert out['xr']['status']['aws']['replicationGroupPrimaryEndpointAddress'] == 'primary.example'  # apps keep their endpoint
+
+
+def test_full_example():
+    out = render(example('full'))
+    assert not fatal(out), fatal(out)
+    assert {'parameter-group-valkey8', 'sg-rule-app', 'log-group-engine-log'} <= set(out['resources'])
+    rg = fp(out, 'replication-group')
+    assert rg['engine'] == 'valkey' and rg['automaticFailoverEnabled'] is True and rg['numCacheClusters'] == 2
+    assert rg['authTokenSecretRef'] == {'name': 'orders-cache-auth', 'key': 'token'}
+    assert rg['parameterGroupName'] == 'parameter-group-valkey8-id'
+    assert rg['finalSnapshotIdentifier'] == 'example-orders-final'
+    assert fp(out, 'parameter-group-valkey8')['parameter'] == [{'name': 'maxmemory-policy', 'value': 'allkeys-lru'}]
+    rule = fp(out, 'sg-rule-app')
+    assert out['resources']['sg-rule-app']['kind'] == 'SecurityGroupIngressRule'
+    assert (rule['fromPort'], rule['toPort'], rule['ipProtocol']) == (6379, 6379, 'tcp')
+    assert rule['securityGroupId'] == 'security-group-id'
+    assert fp(out, 'log-group-slow-log')['retentionInDays'] == 30
+    assert fp(out, 'replication-group')['tags']['team'] == 'orders'
+
+
+def test_cluster_mode_adds_parameter_and_failover():
+    out = render(xr({'clusterModeEnabled': True, 'numNodeGroups': 2, 'replicasPerNodeGroup': 1, 'numCacheClusters': 3,
+                     'createParameterGroup': True, 'parameterGroupFamily': 'redis7'}))
+    rg = fp(out, 'replication-group')
+    assert rg['numNodeGroups'] == 2 and 'numCacheClusters' not in rg and rg['automaticFailoverEnabled'] is True
+    assert fp(out, 'parameter-group-redis7')['parameter'] == [{'name': 'cluster-enabled', 'value': 'yes'}]
+
+
+def test_memcached_standalone_cluster():
+    out = render(xr({'engine': 'memcached', 'createReplicationGroup': False, 'createCluster': True, 'numCacheNodes': 2}))
+    assert not fatal(out), fatal(out)
+    assert 'replication-group' not in out['resources'] and not any(k.startswith('log-group') for k in out['resources'])
+    cl = fp(out, 'cluster')
+    assert cl['port'] == 11211 and cl['numCacheNodes'] == 2 and cl['transitEncryptionEnabled'] is True
+    assert 'logDeliveryConfiguration' not in cl and cl['subnetGroupName'] == 'subnet-group-id'
+
+
+def test_member_cluster_joins_replication_group():
+    out = render(xr({'createCluster': True}))
+    cl = out['resources']['cluster']
+    assert cl['metadata']['annotations']['crossplane.io/external-name'] == 'example-sessions-member'
+    assert cl['spec']['forProvider']['replicationGroupId'] == 'replication-group-id'
+    assert 'engine' not in cl['spec']['forProvider']
+
+
+def test_global_primary():
+    out = render(xr({'createPrimaryGlobalReplicationGroup': True, 'nodeType': 'cache.r7g.large'}))
+    g = fp(out, 'global-replication-group')
+    assert g['primaryReplicationGroupId'] == 'replication-group-id' and g['globalReplicationGroupIdSuffix'] == 'example-sessions'
+    assert 'tags' not in g and fp(out, 'replication-group')['description'] == 'Global replication group'
+
+
+def test_deletion_policies():
+    retain = render(xr())
+    assert retain['resources']['replication-group']['spec']['managementPolicies'] == \
+        ['Observe', 'Create', 'Update', 'LateInitialize']
+    assert fp(render(xr(deletionPolicy='Delete')), 'replication-group')['finalSnapshotIdentifier'] == 'example-sessions-final'
+    force = render(xr({'finalSnapshotIdentifier': 'keep-me'}, deletionPolicy='Force'))
+    assert 'finalSnapshotIdentifier' not in fp(force, 'replication-group')
+    assert force['resources']['replication-group']['spec']['managementPolicies'] == ['*']
+
+
+def test_baseline_guardrail():
+    g = example('guardrail-baseline')
+    out = render(xr(), cluster=CLUSTER + [g])
+    assert not fatal(out), fatal(out)
+    rg = fp(out, 'replication-group')
+    assert rg['autoMinorVersionUpgrade'] == 'true' and rg['snapshotRetentionLimit'] == 7
+    assert fatal(run(xr({'transitEncryptionEnabled': False}), CACHE, cluster=CLUSTER + [g]))
+    assert fatal(run(xr({'transitEncryptionMode': 'preferred'}), CACHE, cluster=CLUSTER + [g]))
+    assert fatal(run(xr(deletionPolicy='Force'), CACHE, cluster=CLUSTER + [g]))
+
+
+def test_org_tags_win_and_reserved_rejected():
+    out = render(xr(tags={'team': 'a'}))
+    for key in ('replication-group', 'security-group', 'subnet-group', 'log-group-slow-log'):
+        assert fp(out, key)['tags']['xr-name'] == 'sessions'
+    assert fatal(run(xr(tags={'managed-by': 'me'}), CACHE, cluster=CLUSTER))
+    out = run(xr({'securityGroupTags': {'managed-by': 'me', 'tier': 'cache'}}), CACHE, cluster=CLUSTER)
+    assert fp(out, 'security-group')['tags']['managed-by'] == 'crossplane' and fp(out, 'security-group')['tags']['tier'] == 'cache'

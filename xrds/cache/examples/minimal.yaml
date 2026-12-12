@@ -1,0 +1,13 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Cache
+metadata:
+  name: sessions
+  namespace: default
+spec:
+  name: example-sessions
+  provider: aws
+  aws:
+    region: us-east-1
+    nodeType: cache.t4g.micro
+    networkRef:
+      name: main          # a NetworkLookup in this namespace

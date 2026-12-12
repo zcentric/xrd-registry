@@ -1,0 +1,78 @@
+# Data source: finds one existing network and publishes what consumers need. Composes nothing.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: networklookups.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Namespaced
+  names:
+    kind: NetworkLookup
+    plural: networklookups
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - { name: PROVIDER, type: string, jsonPath: .spec.provider }
+    - { name: VPC, type: string, jsonPath: .status.aws.vpcId }
+    - { name: FOUND, type: boolean, jsonPath: .status.found }
+    - { name: MESSAGE, type: string, jsonPath: .status.message }
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required: [provider]
+            x-kubernetes-validations:
+            - rule: "self.provider != 'aws' || has(self.aws)"
+              message: "spec.aws is required when provider is aws"
+            properties:
+              provider:
+                type: string
+                description: Cloud to look in.
+                enum: [aws]
+              aws:
+                type: object
+                required: [region]
+                x-kubernetes-validations:
+                - rule: "has(self.vpcId) || (has(self.vpcTags) && size(self.vpcTags) > 0)"
+                  message: "set vpcId or vpcTags"
+                properties:
+                  region:
+                    type: string
+                  vpcId:
+                    type: string
+                    description: Exact VPC id. Combined with vpcTags if both are set.
+                  vpcTags:
+                    type: object
+                    description: "Tags the VPC must carry (all of them), e.g. {Name: prod}. Exactly one VPC must match."
+                    additionalProperties: { type: string }
+                  subnetSuffixes:
+                    type: object
+                    description: >-
+                      How subnets are sorted into tiers, by their Name tag "<name>-<suffix>-<az>" as
+                      terraform-aws-modules/vpc names them. Defaults are that module's defaults.
+                    properties:
+                      public: { type: string, description: "default: public" }
+                      private: { type: string, description: "default: private" }
+                      database: { type: string, description: "default: db" }
+                      elasticache: { type: string, description: "default: elasticache" }
+                      intra: { type: string, description: "default: intra" }
+                      redshift: { type: string, description: "default: redshift" }
+                      outpost: { type: string, description: "default: outpost" }
+          status:
+            type: object
+            properties:
+              message: { type: string }
+              found: { type: boolean, description: Exactly one network matched at lastChecked. }
+              lastChecked: { type: string, description: "RFC 3339 time of the last successful query." }
+              query: { type: string, description: The spec the published result was looked up with. }
+              aws:
+                type: object
+                description: Named like terraform-aws-modules/vpc outputs, camelCased (see USAGE.md).
+                x-kubernetes-preserve-unknown-fields: true
+              guardrails:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true

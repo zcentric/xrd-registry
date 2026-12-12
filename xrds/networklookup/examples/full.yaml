@@ -1,0 +1,15 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: NetworkLookup
+metadata:
+  name: prod
+  namespace: default
+spec:
+  provider: aws
+  aws:
+    region: us-east-1
+    vpcId: vpc-0123456789abcdef0
+    vpcTags:
+      Environment: prod
+    subnetSuffixes:        # only when your VPC names subnets differently from terraform-aws-modules/vpc
+      database: database
+      elasticache: cache

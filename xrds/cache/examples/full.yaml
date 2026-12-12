@@ -1,0 +1,43 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Cache
+metadata:
+  name: orders
+  namespace: default
+spec:
+  name: example-orders
+  provider: aws
+  deletionPolicy: Delete          # final snapshot example-orders-final is taken on delete
+  tags:
+    team: orders
+  aws:
+    region: us-east-1
+    networkRef:
+      name: main
+      subnets: private            # default: elasticache subnets if the VPC has them, else private
+    engine: valkey
+    engineVersion: "8.0"
+    nodeType: cache.r7g.large
+    numCacheClusters: 2
+    multiAzEnabled: true
+    authTokenSecretRef:           # kubectl create secret generic orders-cache-auth --from-literal=token=...
+      name: orders-cache-auth
+      key: token
+    createParameterGroup: true
+    parameterGroupFamily: valkey8
+    parameters:
+    - { name: maxmemory-policy, value: allkeys-lru }
+    snapshotRetentionLimit: 7
+    snapshotWindow: "03:00-05:00"
+    maintenanceWindow: "sun:05:00-sun:07:00"
+    securityGroupRules:
+      app:
+        description: from the app subnets
+        cidrIpv4: 10.0.0.0/16
+    logDeliveryConfiguration:
+      slow-log:
+        destinationType: cloudwatch-logs
+        logFormat: json
+        cloudwatchLogGroupRetentionInDays: 30
+      engine-log:
+        destinationType: cloudwatch-logs
+        logFormat: json

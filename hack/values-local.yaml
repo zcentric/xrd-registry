@@ -1,0 +1,26 @@
+# Local only (make install): aws-emulator account, and the function reaching aws-emulator the same
+# way the providers do (TLS sidecar, see hack/crossplane/runtimeconfig.yaml). Real clusters don't use this.
+aws:
+  accountId: "000000000000"
+function:
+  env:
+  - { name: AWS_ENDPOINT_URL, value: "https://aws.emulator.local:9297" }
+  - { name: AWS_CA_BUNDLE, value: /etc/aws-emulator/ca.pem }
+  - { name: AWS_ACCESS_KEY_ID, value: emulator }        # emulator runs with auth off
+  - { name: AWS_SECRET_ACCESS_KEY, value: emulator }
+  volumeMounts:
+  - { name: aws-emulator-tls, mountPath: /etc/aws-emulator, readOnly: true }
+  volumes:
+  - name: aws-emulator-tls
+    secret: { secretName: aws-emulator-tls }
+  hostAliases:
+  - ip: 127.0.0.1
+    hostnames: [aws.emulator.local]
+  extraContainers:
+  - name: emulator-proxy
+    image: alpine/socat:1.8.0.3
+    args:
+    - OPENSSL-LISTEN:9297,cert=/etc/aws-emulator/tls.pem,verify=0,fork,reuseaddr,bind=127.0.0.1
+    - OPENSSL:aws-emulator.aws-emulator.svc.cluster.local:9297,verify=0
+    volumeMounts:
+    - { name: aws-emulator-tls, mountPath: /etc/aws-emulator, readOnly: true }

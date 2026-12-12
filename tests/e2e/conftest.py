@@ -1,6 +1,7 @@
 """e2e helpers. Only OrbStack's local cluster (context `orbstack`) is used; see AGENTS.md."""
 import contextlib
 import json
+import re
 import socket
 import subprocess
 import time
@@ -43,16 +44,17 @@ def wait_for(fn, timeout=240, every=3, what='condition'):
 @pytest.fixture
 def namespace(request):
     """A throwaway namespace per test, deleted afterwards (with its XRs)."""
-    name = 'e2e-' + request.node.name.replace('_', '-').lower()[:40].rstrip('-')
+    name = 'e2e-' + re.sub('[^a-z0-9]+', '-', request.node.name.lower())[:40].strip('-')
     apply({'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': name}})
     yield name
-    kubectl('delete', 'bucket.platform.zcentric.com', '--all', '-n', name, '--wait', '--timeout=3m', check=False)
+    for kind in ('bucket', 'cache', 'networklookup'):
+        kubectl('delete', f'{kind}.platform.zcentric.com', '--all', '-n', name, '--wait', '--timeout=3m', check=False)
     kubectl('delete', 'namespace', name, '--wait=false', check=False)
 
 
 @pytest.fixture(scope='session')
-def s3():
-    """boto3 S3 client to aws-emulator through a port-forward (emulator does no auth)."""
+def aws():
+    """aws(service) -> boto3 client to aws-emulator through one port-forward (emulator does no auth)."""
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -61,11 +63,16 @@ def s3():
     try:
         wait_for(lambda: _open(port), timeout=30, every=0.5, what='port-forward')
         urllib3.disable_warnings()
-        yield boto3.client('s3', endpoint_url=f'https://127.0.0.1:{port}', region_name='us-east-1', verify=False,
-                           aws_access_key_id='test', aws_secret_access_key='test',
-                           config=Config(s3={'addressing_style': 'path'}))
+        yield lambda service: boto3.client(
+            service, endpoint_url=f'https://127.0.0.1:{port}', region_name='us-east-1', verify=False,
+            aws_access_key_id='test', aws_secret_access_key='test', config=Config(s3={'addressing_style': 'path'}))
     finally:
         pf.terminate()
+
+
+@pytest.fixture(scope='session')
+def s3(aws):
+    return aws('s3')
 
 
 def _open(port):

@@ -22,7 +22,7 @@ test: check-context   ## unit + consistency tests (no cluster)
 
 install:        ## sync Python + XRDs into the chart and install it on kind
 	@bash hack/chart-sync.sh
-	@helm --kube-context orbstack upgrade --install xrd-registry charts/xrd-registry -n crossplane-system --wait --set aws.accountId=000000000000  # aws-emulator account
+	@helm --kube-context orbstack upgrade --install xrd-registry charts/xrd-registry -n crossplane-system --wait -f hack/values-local.yaml
 	@kubectl --context orbstack wait functions.pkg.crossplane.io function-pythonic --for=condition=Healthy --timeout=5m >/dev/null
 	@kubectl --context orbstack wait xrd --all --for=condition=Established --timeout=2m >/dev/null
 	@echo "installed"

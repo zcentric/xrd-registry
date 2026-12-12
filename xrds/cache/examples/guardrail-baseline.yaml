@@ -1,0 +1,26 @@
+# Suggested baseline for Cache. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: cache-baseline
+spec:
+  target:
+    kind: Cache
+  locked:
+    aws:
+      # encrypted at rest and in transit, always
+      atRestEncryptionEnabled: true
+      transitEncryptionEnabled: true
+      # the cache gets its own security group (rules are explicit in the XR)
+      createSecurityGroup: true
+  defaults:
+    aws:
+      autoMinorVersionUpgrade: true
+      snapshotRetentionLimit: 7
+  forbidden:
+    # "preferred" accepts plaintext connections while migrating to TLS
+    aws.transitEncryptionMode: [preferred]
+  deletionPolicy:
+    allowed: [Retain, Delete]
+    default: Retain
+  exceptions: []
