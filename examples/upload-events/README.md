@@ -63,5 +63,5 @@ ready, and `kubectl describe bucket|queue <name> -n <ns>` shows why. `deletionPo
 each Guardrail's default (`Retain` under the baselines), and deleting the `UploadBucket` then leaves the
 bucket and queue in AWS.
 
-Tested: `tests/test_example_upload_events.py` (render) and `tests/e2e/test_example_upload_events.py`
+Tested: `tests/xrds/test_example_upload_events_render.py` (render) and `tests/e2e/test_example_upload_events.py`
 (on aws-emulator: an upload under `incoming/` arrives as `ObjectCreated:Put`, one elsewhere doesn't).
