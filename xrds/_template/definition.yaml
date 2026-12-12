@@ -45,14 +45,17 @@ spec:
                 - { rule: "self == oldSelf", message: "provider is immutable" }
               tags:
                 type: object
-                description: Tags (AWS) / labels (GCP). Org tags managed-by, xr-namespace, xr-name always win.
+                description: Tags (AWS) / labels (GCP). managed-by, xr-namespace and xr-name are set by the platform.
                 additionalProperties: { type: string }
+                x-kubernetes-validations:
+                - rule: "!('managed-by' in self) && !('xr-namespace' in self) && !('xr-name' in self)"
+                  message: "managed-by, xr-namespace and xr-name are platform tags and cannot be set" 
               # remove deletionPolicy for data-source XRDs
               deletionPolicy:
                 type: string
-                description: "Delete: removed with the XR. Retain: protected, left in the cloud. Force: removed, bypassing protection (data loss)."
+                # No schema default: an unset value lets a Guardrail's default apply (fallback Retain).
+                description: "Delete: removed with the XR. Retain (default): protected, left in the cloud. Force: removed, bypassing protection (data loss)."
                 enum: [Delete, Retain, Force]
-                default: Retain
               # ---- per-cloud blocks: every `supported` variable from reference.yaml ----
               aws:
                 type: object

@@ -1,0 +1,9 @@
+[project]
+name = "xrd-registry"
+version = "0.1.0"
+requires-python = ">=3.15,<3.16"
+
+[tool.pytest.ini_options]
+pythonpath = ["python"]
+testpaths = ["tests"]
+markers = ["e2e: needs the kind cluster (make up install)"]

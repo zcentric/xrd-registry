@@ -1,0 +1,81 @@
+# Platform-owned policy for registry XRDs. See AGENTS.md "Guardrails".
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: guardrails.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Cluster
+  names:
+    kind: Guardrail
+    plural: guardrails
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - { name: TARGET, type: string, jsonPath: .spec.target.kind }
+    - { name: VALID, type: boolean, jsonPath: .status.valid }
+    - { name: MESSAGE, type: string, jsonPath: .status.message }
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required: [target]
+            properties:
+              target:
+                type: object
+                required: [kind]
+                properties:
+                  kind: { type: string, description: "Registry kind this applies to, e.g. Bucket." }
+              namespaceSelector:
+                type: object
+                description: Only XRs in namespaces with these labels. Omitted = all namespaces.
+                properties:
+                  matchLabels: { type: object, additionalProperties: { type: string } }
+              locked:
+                type: object
+                description: Consumer spec paths (nested) and the only value allowed. Unset fields are filled in.
+                x-kubernetes-preserve-unknown-fields: true
+              defaults:
+                type: object
+                description: Values used when the consumer leaves a field unset.
+                x-kubernetes-preserve-unknown-fields: true
+              forbidden:
+                type: object
+                description: 'Dotted consumer path -> values that are rejected, e.g. "aws.acl": [public-read].'
+                additionalProperties:
+                  type: array
+                  items: { x-kubernetes-preserve-unknown-fields: true }
+              deletionPolicy:
+                type: object
+                properties:
+                  allowed: { type: array, items: { type: string, enum: [Delete, Retain, Force] } }
+                  default: { type: string, enum: [Delete, Retain, Force] }
+              exceptions:
+                type: array
+                items:
+                  type: object
+                  required: [name, match, ignore, reason]
+                  properties:
+                    name: { type: string }
+                    match:
+                      type: object
+                      required: [name]
+                      properties:
+                        name: { type: string, description: "Regex, full match against the XR's spec.name." }
+                        namespaces: { type: array, items: { type: string } }
+                    ignore:
+                      type: array
+                      minItems: 1
+                      description: Keys from locked/forbidden (dotted, prefixes allowed) or "deletionPolicy".
+                      items: { type: string }
+                    reason: { type: string }
+          status:
+            type: object
+            properties:
+              valid: { type: boolean }
+              problems: { type: array, items: { type: string } }
+              message: { type: string }

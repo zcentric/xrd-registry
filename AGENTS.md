@@ -90,8 +90,8 @@ Shared field rules (all in `xrds/_template/definition.yaml` already):
 |-------|------|
 | `name` | `^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$`, immutable. Names every composed resource (suffix with `-<role>` when one XR makes several of a kind). |
 | `provider` | enum, immutable. CEL: `self.provider != '<cloud>' \|\| has(self.<cloud>)` per cloud. |
-| `tags` | `map[string]string`. Org tags `managed-by=crossplane`, `xr-namespace`, `xr-name` are added by the base class and **win** over user tags. |
-| `deletionPolicy` | `Delete \| Retain \| Force`, default `Retain`. Absent on data-source XRDs. |
+| `tags` | `map[string]string`. Org tags `managed-by=crossplane`, `xr-namespace`, `xr-name` are added by the base class; consumers setting those keys are **rejected** (CEL + base class). Cloud code puts `self.tags` on every taggable resource. |
+| `deletionPolicy` | `Delete \| Retain \| Force`. **No schema default** — unset means the Guardrail default, else `Retain`. Absent on data-source XRDs. |
 
 Per-cloud fields: TF variable `snake_case` → `camelCase`; keep the module's types,
 nesting and defaults. **Every** module input that maps to a provider field is in the
@@ -146,8 +146,14 @@ class Bucket(RegistryComposite):
 5. on every desired resource: `managementPolicies` from `deletionPolicy`, merged tags;
 6. set `status.guardrails`, `status.message`, readiness.
 
-Helpers cloud modules use: `self.xr_name`, `self.cloud_spec`, `self.deletion_policy`,
-`self.tags`, `self.require(kind, api_version, name, ready_fields)`, `self.keep_observed()`.
+Helpers cloud modules use: `self.xr_name`, `self.effective` (whole effective spec, plain
+dict), `self.cloud_spec` (`effective[provider]`), `self.deletion_policy`, `self.tags`;
+later for dependencies `self.require(...)`, `self.keep_observed()`. The base class sets
+`managementPolicies` and `providerConfigRef` on every `*.m.upbound.io` resource.
+
+function-pythonic facts: `self.requireds.<name>(kind, apiVersion, name=…)` or
+`labels={}` (empty = every object of that kind); a plain dict converts with
+`registry.core.base.plain(wrapper)`; plain dicts can be assigned into resources.
 
 ## Guardrails
 
@@ -203,6 +209,8 @@ Rules:
 - Rejection happens in the function (Crossplane reconcile), not at admission:
   `kubectl apply` / `helm install` succeed and the XR reports the violation.
 - Org tags (`managed-by`, `xr-namespace`, `xr-name`) are fixed in code for every XRD.
+- XRs fetch **every** Guardrail (empty label selector) and filter by `target.kind`, so a
+  Guardrail needs no labels to take effect.
 - Every guardrail behaviour above has a render test in `tests/core/` using a
   fixture XRD; per-XRD tests only cover XRD-specific merging (e.g. user bucket policy
   merged with the module's deny-insecure statement).
@@ -250,7 +258,7 @@ Three layers, run in order; all must pass before an XRD is done.
 | Layer | Command | Needs cluster | Proves |
 |-------|---------|---------------|--------|
 | unit | `make test` (pytest) | no | helpers, lookup logic (botocore `Stubber`), consistency checks |
-| render | `make render XRD=<name>` (`function-pythonic render`) | no | composed resources for each example; guardrail defeat tests; dependency-missing cases |
+| render | `make render XRD=<name>` (pytest via `tests/harness.py`, which runs function-pythonic's `FunctionRunner` like Crossplane does) | no | composed resources for each example; guardrail cases; dependency-missing cases |
 | e2e | `make e2e XRD=<name>` | kind + aws-emulator | XR goes Ready; resources exist in the emulator with guardrail config; forbidden XR rejected; deletionPolicy delete behaviour |
 
 Required tests per XRD:
