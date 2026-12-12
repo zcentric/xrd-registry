@@ -1,0 +1,23 @@
+# Crossplane works in the account it runs in: one cluster-wide config, XRs never choose.
+# Locally that "account" is aws-emulator, reached via the TLS sidecar (hack/emulator/certs.sh).
+apiVersion: aws.m.upbound.io/v1beta1
+kind: ClusterProviderConfig
+metadata:
+  name: default
+spec:
+  credentials:
+    source: Secret
+    secretRef: { namespace: crossplane-system, name: aws-emulator-creds, key: credentials }
+  endpoint:
+    # add a service here when an XRD starts using its sub-provider
+    services: [s3, s3control, sts, ec2, rds, iam, kms, secretsmanager]
+    source: Custom
+    hostnameImmutable: true
+    url:
+      type: Static
+      static: https://aws.emulator.local:9297
+  skip_credentials_validation: true
+  skip_metadata_api_check: true
+  skip_region_validation: true
+  skip_requesting_account_id: true
+  s3_use_path_style: true

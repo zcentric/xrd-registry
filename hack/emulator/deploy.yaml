@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aws-emulator
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aws-emulator
+  namespace: aws-emulator
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: aws-emulator } }
+  template:
+    metadata:
+      labels: { app: aws-emulator }
+    spec:
+      containers:
+      - name: emulator
+        image: aws-emulator:local
+        imagePullPolicy: Never
+        # auth off: the emulator never evaluates IAM; its generated keys change on every start.
+        args: ["-p", "9297", "-t", "off", "-a", "off"]
+        ports: [{ containerPort: 9297 }]
+        resources:
+          limits: { memory: 2Gi }
+        readinessProbe:
+          tcpSocket: { port: 9297 }
+          periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aws-emulator
+  namespace: aws-emulator
+spec:
+  selector: { app: aws-emulator }
+  ports: [{ port: 9297, targetPort: 9297 }]

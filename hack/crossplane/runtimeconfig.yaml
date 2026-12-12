@@ -1,0 +1,31 @@
+# Local only: lets provider/function pods reach aws-emulator as https://aws.emulator.local:9297
+# (see hack/emulator/certs.sh for why). Real clusters don't use this.
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: aws-emulator
+spec:
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          hostAliases:
+          - ip: 127.0.0.1
+            hostnames: [aws.emulator.local, 000000000000.aws.emulator.local]
+          containers:
+          - name: package-runtime
+            env:
+            - { name: AWS_CA_BUNDLE, value: /etc/aws-emulator/ca.pem }
+            volumeMounts:
+            - { name: aws-emulator-tls, mountPath: /etc/aws-emulator, readOnly: true }
+          - name: emulator-proxy
+            image: alpine/socat:1.8.0.3
+            args:
+            - OPENSSL-LISTEN:9297,cert=/etc/aws-emulator/tls.pem,verify=0,fork,reuseaddr,bind=127.0.0.1
+            - OPENSSL:aws-emulator.aws-emulator.svc.cluster.local:9297,verify=0
+            volumeMounts:
+            - { name: aws-emulator-tls, mountPath: /etc/aws-emulator, readOnly: true }
+          volumes:
+          - name: aws-emulator-tls
+            secret: { secretName: aws-emulator-tls }

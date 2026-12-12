@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Fails if any script/test could talk to a cluster other than kind-xrd-registry.
+cd "$(dirname "$0")/.."
+# a kubectl/helm/kind command at the start of a statement or in a Python arg list
+cmd='(^[[:space:]]*|[;&|(`]|\$\(|then |do |@)[[:space:]]*(kubectl|helm|kind)[[:space:]]|["'"'"'](kubectl|helm|kind)["'"'"'],'
+ok='kubectl["'"'"',]* *(--context|config (current-context|use-context))|helm (--kube-context|repo )|kind (create|delete|load|get)[^#]*--name|kind get clusters'
+bad=$(grep -rnE "$cmd" Makefile hack tests python 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | grep -vE "$ok" || true)
+if [[ -n "$bad" ]]; then
+  echo "cluster calls without an explicit kind-xrd-registry context:" >&2
+  echo "$bad" >&2
+  exit 1
+fi
+echo "check-context: ok"
