@@ -199,7 +199,7 @@ def test_connection_secret_once_the_bucket_exists():
     obs = observed_bucket(x['spec']['name'])
     obs['bucket']['status']['atProvider']['bucketRegionalDomainName'] = 'example-assets.s3.us-east-1.amazonaws.com'
     sec = run(x, BUCKET, observed=obs, cluster=CLUSTER)['resources']['connection-secret']
-    assert sec['kind'] == 'Secret' and sec['metadata']['name'] == f"{x['metadata']['name']}-connection"
+    assert sec['kind'] == 'Secret' and sec['metadata']['name'] == f"bucket-{x['metadata']['name']}"
     assert {k: base64.b64decode(v).decode() for k, v in sec['data'].items()} == {
         'BUCKET_NAME': 'example-assets', 'BUCKET_REGION': 'us-east-1', 'BUCKET_ARN': 'arn:aws:s3:::example-assets',
         'BUCKET_URL': 's3://example-assets', 'BUCKET_ENDPOINT': 'example-assets.s3.us-east-1.amazonaws.com'}

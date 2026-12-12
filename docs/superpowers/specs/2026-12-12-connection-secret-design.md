@@ -12,7 +12,7 @@ live in the same namespace with the same readers.
 
 **Design.**
 - Crossplane v2 has no XR connection secrets; the composition composes a `Secret`
-  (function-pythonic `connectionSecret`/`connection`). Name `<metadata.name>-connection`,
+  (function-pythonic `connectionSecret`/`connection`). Name `<kind>-<metadata.name>`,
   override `spec.writeConnectionSecretToRef.name`.
 - Keys `<KIND>_<THING>`, same on every cloud. Bucket: `BUCKET_NAME/REGION/ARN/URL/ENDPOINT`, no
   credentials (apps use their own role). Cache: `CACHE_HOST/PORT/READER_HOST/READER_PORT/ENGINE/

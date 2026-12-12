@@ -8,7 +8,7 @@
 | `spec.provider` | yes | | `aws`. Immutable. |
 | `spec.tags` | no | `{}` | Tags on the bucket. `managed-by`, `xr-namespace`, `xr-name` are set by the platform; setting them is rejected. |
 | `spec.deletionPolicy` | no | Guardrail default, else `Retain` | See [Deletion](#deletion). |
-| `spec.writeConnectionSecretToRef.name` | no | `<metadata.name>-connection` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
+| `spec.writeConnectionSecretToRef.name` | no | `bucket-<metadata.name>` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
 
 ## `spec.aws`
 
@@ -141,6 +141,8 @@ spec:
   name: example-logs
   provider: aws
   deletionPolicy: Delete
+  writeConnectionSecretToRef:
+    name: logs-bucket             # default: bucket-logs
   tags:
     team: platform
     cost-center: "1234"
@@ -221,7 +223,7 @@ bucket:
 ## Connection Secret
 
 Once the bucket exists, the composition writes a Secret for the app, in the XR's namespace:
-`<metadata.name>-connection`, or `spec.writeConnectionSecretToRef.name`. Use it with `envFrom`.
+`bucket-<metadata.name>`, or `spec.writeConnectionSecretToRef.name`. Use it with `envFrom`.
 
 | Key | Value |
 |-----|-------|
@@ -235,9 +237,19 @@ It holds no credentials: give the app's own role (IRSA, Pod Identity) access to 
 Until the bucket exists there is no Secret, so a pod that uses it waits instead of starting
 without a bucket name.
 
+To pick the name yourself:
+
+```yaml
+spec:
+  writeConnectionSecretToRef:
+    name: assets-s3           # default: bucket-<metadata.name>
+```
+
+The app reads it with `envFrom`:
+
 ```yaml
 envFrom:
-- secretRef: { name: assets-connection }
+- secretRef: { name: bucket-assets }
 ```
 
 ## Deletion

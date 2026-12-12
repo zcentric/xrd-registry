@@ -15,7 +15,7 @@ short name. Use the full name.
 
 ## Connection Secret
 
-No `<name>-connection` Secret: it is written once the bucket exists. Check `READY` and
+No `bucket-<metadata.name>` Secret: it is written once the bucket exists. Check `READY` and
 `status.arn`.
 
 ## Common states

@@ -148,7 +148,7 @@ def test_connection_secret_has_auth_string_and_ca():
     out = run(x, CACHE, observed=observed, cluster=CLUSTER,
               connections={'instance': {'attribute.auth_string': 'p@ss/word', 'server_ca_certs_0_cert': '-----BEGIN CERT'}})
     name, data = secret(out)
-    assert name == 'sessions-gcp-connection'
+    assert name == 'cache-sessions-gcp'
     assert data == {'CACHE_HOST': '10.0.0.3', 'CACHE_PORT': '6378', 'CACHE_READER_HOST': '10.0.0.4',
                     'CACHE_READER_PORT': '6378', 'CACHE_ENGINE': 'redis', 'CACHE_REGION': 'us-central1',
                     'CACHE_TLS': 'true', 'CACHE_AUTH_TOKEN': 'p@ss/word', 'CACHE_CA_CERT': '-----BEGIN CERT',

@@ -8,7 +8,7 @@
 | `spec.provider` | yes | | `aws`. Immutable. |
 | `spec.tags` | no | `{}` | Tags/labels. `managed-by`, `xr-namespace`, `xr-name` are set by the platform and always win. |
 | `spec.deletionPolicy` | no | `Retain` | See [Deletion](#deletion). |
-| `spec.writeConnectionSecretToRef.name` | no | `<metadata.name>-connection` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
+| `spec.writeConnectionSecretToRef.name` | no | `__NAME__-<metadata.name>` | Name of the Secret apps read. See [Connection Secret](#connection-secret). |
 
 ## `spec.aws`
 
@@ -40,7 +40,7 @@ spec:
 
 ## Connection Secret
 
-Keys the composition writes to `<metadata.name>-connection` for apps (`c.publish_connection`).
+Keys the composition writes to `__NAME__-<metadata.name>` for apps (`c.publish_connection`).
 
 ## Deletion
 

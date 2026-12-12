@@ -32,7 +32,7 @@ The bucket is created first, then `BucketAbac`; every other resource waits until
 
 ## Connecting an app
 
-Once the bucket exists, apps read the Secret `<metadata.name>-connection`: `BUCKET_NAME`,
+Once the bucket exists, apps read the Secret `bucket-<metadata.name>`: `BUCKET_NAME`,
 `BUCKET_REGION`, `BUCKET_ARN`, `BUCKET_URL`, `BUCKET_ENDPOINT`. It holds no credentials; the
 app's own role gets bucket access. See USAGE.md "Connection Secret".
 

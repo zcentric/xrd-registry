@@ -57,7 +57,7 @@ def test_minimal_ready(namespace, s3):
     tags = {t['Key']: t['Value'] for t in s3.get_bucket_tagging(Bucket=f'{namespace}-min')['TagSet']}
     assert tags['managed-by'] == 'crossplane'
     assert s3.get_bucket_abac(Bucket=f'{namespace}-min')['AbacStatus']['Status'] == 'Enabled'
-    conn = secret_data('b-connection', namespace)  # what the app reads
+    conn = secret_data('bucket-b', namespace)  # what the app reads
     assert conn['BUCKET_NAME'] == f'{namespace}-min' and conn['BUCKET_URL'] == f's3://{namespace}-min'
     assert conn['BUCKET_REGION'] == 'us-east-1' and conn['BUCKET_ARN'] == xr['status']['arn']
 

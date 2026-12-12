@@ -53,7 +53,7 @@ spec:
               # remove deletionPolicy for data-source XRDs
               writeConnectionSecretToRef:
                 type: object
-                description: 'Secret the composition writes for apps (keys in USAGE.md). Default name: <metadata.name>-connection.'
+                description: 'Secret the composition writes for apps (keys in USAGE.md). Default name: __NAME__-<metadata.name>.'
                 properties:
                   name:
                     type: string

@@ -7,6 +7,8 @@ spec:
   name: example-logs
   provider: aws
   deletionPolicy: Delete
+  writeConnectionSecretToRef:
+    name: logs-bucket             # default: bucket-logs
   tags:
     team: platform
     cost-center: "1234"

@@ -124,7 +124,7 @@ class RegistryComposite(BaseComposite):
 
     def publish_connection(self, values: dict, required: tuple = ()):
         """Compose the app-facing connection Secret (spec.writeConnectionSecretToRef.name, default
-        `<metadata.name>-connection`). It first appears once every `required` key has a value (a pod
+        `<kind>-<metadata.name>`, e.g. cache-sessions). It first appears once every `required` key has a value (a pod
         using it waits until then instead of starting half-configured). Keys missing later (None) keep
         their last published value, so an endpoint the provider briefly stops reporting stays."""
         previous = (plain(self.request.observed.resources[self.CONNECTION_RESOURCE].resource) or {}).get('data') or {} \
@@ -136,7 +136,7 @@ class RegistryComposite(BaseComposite):
         if not data:
             return
         ref = (plain(self.spec.writeConnectionSecretToRef) or {}).get('name')
-        self.connectionSecret = {'name': ref or f'{self.xr_name}-connection', 'resourceName': self.CONNECTION_RESOURCE}
+        self.connectionSecret = {'name': ref or f'{str(self.kind).lower()}-{self.xr_name}', 'resourceName': self.CONNECTION_RESOURCE}
         for key, value in sorted(data.items()):
             self.connection[key] = value
 

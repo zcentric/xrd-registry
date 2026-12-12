@@ -17,6 +17,10 @@ spec:
     spec:
       selector: {}
       template:
+        metadata:
+          annotations:
+            # function-pythonic's ConfigMap hot reload keeps already-loaded classes; restart on code change
+            xrd-registry/python-checksum: {{ (.Files.Glob "files/python/**.py").AsConfig | sha256sum }}
         spec:
           serviceAccountName: function-pythonic
           {{- with .Values.function.hostAliases }}

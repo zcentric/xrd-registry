@@ -66,7 +66,7 @@ spec:
                   message: managed-by, xr-namespace and xr-name are platform tags and cannot be set
               writeConnectionSecretToRef:
                 type: object
-                description: 'Secret the composition writes for apps: BUCKET_NAME, BUCKET_REGION, BUCKET_ARN, BUCKET_URL, BUCKET_ENDPOINT. Default name: <metadata.name>-connection.'
+                description: 'Secret the composition writes for apps: BUCKET_NAME, BUCKET_REGION, BUCKET_ARN, BUCKET_URL, BUCKET_ENDPOINT. Default name: bucket-<metadata.name>.'
                 properties:
                   name:
                     type: string

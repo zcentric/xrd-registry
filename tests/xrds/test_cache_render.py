@@ -242,7 +242,7 @@ def test_connection_secret_with_copied_auth_token():
              'data': {'token': base64.b64encode(b's3cret').decode()}}
     out = render(xr({'authTokenSecretRef': {'name': 'tok', 'key': 'token'}}, replicas=1), cluster=CLUSTER + [token])
     sec = out['resources']['connection-secret']
-    assert sec['metadata']['name'] == 'sessions-connection'
+    assert sec['metadata']['name'] == 'cache-sessions'
     data = {k: base64.b64decode(v).decode() for k, v in sec['data'].items()}
     assert data == {'CACHE_HOST': 'replication-group.cache', 'CACHE_PORT': '6379', 'CACHE_ENGINE': 'redis',
                     'CACHE_REGION': 'us-east-1', 'CACHE_TLS': 'true', 'CACHE_AUTH_TOKEN': 's3cret',
