@@ -1,0 +1,1771 @@
+# Every input of each reference module appears exactly once per sub-block. See AGENTS.md "reference.yaml".
+# One sub-block per module (`submodule:` = the block): aws.instance (rds), aws.aurora (rds-aurora),
+# gcp.postgresql / gcp.mysql (sql-db submodules). Root fields: docs/superpowers/specs/2026-12-12-database-design.md.
+clouds:
+  aws:
+    modules:
+      instance:
+        module: terraform-aws-modules/rds/aws
+        version: 7.2.2
+      aurora:
+        module: terraform-aws-modules/rds-aurora/aws
+        version: 10.4.2
+    variables:
+    - submodule: instance
+      name: allocated_storage
+      field: instance.allocatedStorage
+      status: supported
+      mrField: Instance.spec.forProvider.allocatedStorage
+    - submodule: instance
+      name: allow_major_version_upgrade
+      field: instance.allowMajorVersionUpgrade
+      status: supported
+      mrField: Instance.spec.forProvider.allowMajorVersionUpgrade
+    - submodule: instance
+      name: apply_immediately
+      field: instance.applyImmediately
+      status: supported
+      mrField: Instance.spec.forProvider.applyImmediately
+    - submodule: instance
+      name: auto_minor_version_upgrade
+      field: instance.autoMinorVersionUpgrade
+      status: supported
+      mrField: Instance.spec.forProvider.autoMinorVersionUpgrade
+    - submodule: instance
+      name: availability_zone
+      field: instance.availabilityZone
+      status: supported
+      mrField: Instance.spec.forProvider.availabilityZone
+    - submodule: instance
+      name: backup_retention_period
+      field: instance.backupRetentionPeriod
+      status: supported
+      mrField: Instance.spec.forProvider.backupRetentionPeriod
+    - submodule: instance
+      name: backup_window
+      field: instance.backupWindow
+      status: supported
+      mrField: Instance.spec.forProvider.backupWindow
+    - submodule: instance
+      name: blue_green_update
+      field: instance.blueGreenUpdate
+      status: supported
+      mrField: Instance.spec.forProvider.blueGreenUpdate
+    - submodule: instance
+      name: ca_cert_identifier
+      field: instance.caCertIdentifier
+      status: supported
+      mrField: Instance.spec.forProvider.caCertIdentifier
+    - submodule: instance
+      name: character_set_name
+      field: instance.characterSetName
+      status: supported
+      mrField: Instance.spec.forProvider.characterSetName
+    - submodule: instance
+      name: cloudwatch_log_group_class
+      field: instance.cloudwatchLogGroupClass
+      status: supported
+      mrField: Group.spec.forProvider.logGroupClass
+    - submodule: instance
+      name: cloudwatch_log_group_kms_key_id
+      field: instance.cloudwatchLogGroupKmsKeyId
+      status: supported
+      mrField: Group.spec.forProvider.kmsKeyId
+    - submodule: instance
+      name: cloudwatch_log_group_retention_in_days
+      field: instance.cloudwatchLogGroupRetentionInDays
+      status: supported
+      mrField: Group.spec.forProvider.retentionInDays
+    - submodule: instance
+      name: cloudwatch_log_group_skip_destroy
+      field: instance.cloudwatchLogGroupSkipDestroy
+      status: supported
+      mrField: Group.spec.forProvider.skipDestroy
+    - submodule: instance
+      name: cloudwatch_log_group_tags
+      field: instance.cloudwatchLogGroupTags
+      status: supported
+      mrField: Group.spec.forProvider.tags
+    - submodule: instance
+      name: copy_tags_to_snapshot
+      field: instance.copyTagsToSnapshot
+      status: supported
+      mrField: Instance.spec.forProvider.copyTagsToSnapshot
+    - submodule: instance
+      name: create_cloudwatch_log_group
+      field: instance.createCloudwatchLogGroup
+      status: supported
+      mrField: cloudwatchlogs Group (one per export)
+    - submodule: instance
+      name: create_db_instance
+      status: unsupported
+      reason: XR existence controls creation
+    - submodule: instance
+      name: create_db_option_group
+      field: instance.createDbOptionGroup
+      status: supported
+      mrField: OptionGroup
+    - submodule: instance
+      name: create_db_parameter_group
+      field: instance.createDbParameterGroup
+      status: supported
+      mrField: ParameterGroup
+    - submodule: instance
+      name: create_db_subnet_group
+      field: instance.createDbSubnetGroup
+      status: supported
+      mrField: SubnetGroup
+    - submodule: instance
+      name: create_monitoring_role
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: instance
+      name: custom_iam_instance_profile
+      field: instance.customIamInstanceProfile
+      status: supported
+      mrField: Instance.spec.forProvider.customIamInstanceProfile
+    - submodule: instance
+      name: customer_owned_ip_enabled
+      field: instance.customerOwnedIpEnabled
+      status: supported
+      mrField: Instance.spec.forProvider.customerOwnedIpEnabled
+    - submodule: instance
+      name: database_insights_mode
+      field: instance.databaseInsightsMode
+      status: supported
+      mrField: Instance.spec.forProvider.databaseInsightsMode
+    - submodule: instance
+      name: db_instance_role_associations
+      field: instance.dbInstanceRoleAssociations
+      status: supported
+      mrField: InstanceRoleAssociation (one per entry)
+    - submodule: instance
+      name: db_instance_tags
+      field: instance.dbInstanceTags
+      status: supported
+      mrField: Instance.spec.forProvider.tags
+    - submodule: instance
+      name: db_name
+      field: instance.dbName
+      status: supported
+      mrField: Instance.spec.forProvider.dbName
+    - submodule: instance
+      name: db_option_group_tags
+      field: instance.dbOptionGroupTags
+      status: supported
+      mrField: OptionGroup.spec.forProvider.tags
+    - submodule: instance
+      name: db_parameter_group_tags
+      field: instance.dbParameterGroupTags
+      status: supported
+      mrField: ParameterGroup.spec.forProvider.tags
+    - submodule: instance
+      name: db_subnet_group_description
+      field: instance.dbSubnetGroupDescription
+      status: supported
+      mrField: SubnetGroup.spec.forProvider.description
+    - submodule: instance
+      name: db_subnet_group_name
+      field: instance.dbSubnetGroupName
+      status: supported
+      mrField: Instance.spec.forProvider.dbSubnetGroupName / SubnetGroup name
+    - submodule: instance
+      name: db_subnet_group_tags
+      field: instance.dbSubnetGroupTags
+      status: supported
+      mrField: SubnetGroup.spec.forProvider.tags
+    - submodule: instance
+      name: db_subnet_group_use_name_prefix
+      status: unsupported
+      reason: 'names are fixed: spec.name names everything'
+    - submodule: instance
+      name: dedicated_log_volume
+      field: instance.dedicatedLogVolume
+      status: supported
+      mrField: Instance.spec.forProvider.dedicatedLogVolume
+    - submodule: instance
+      name: delete_automated_backups
+      field: instance.deleteAutomatedBackups
+      status: supported
+      mrField: Instance.spec.forProvider.deleteAutomatedBackups
+    - submodule: instance
+      name: deletion_protection
+      field: instance.deletionProtection
+      status: supported
+      mrField: Instance.spec.forProvider.deletionProtection
+    - submodule: instance
+      name: domain
+      field: instance.domain
+      status: supported
+      mrField: Instance.spec.forProvider.domain
+    - submodule: instance
+      name: domain_auth_secret_arn
+      field: instance.domainAuthSecretArn
+      status: supported
+      mrField: Instance.spec.forProvider.domainAuthSecretArn
+    - submodule: instance
+      name: domain_dns_ips
+      field: instance.domainDnsIps
+      status: supported
+      mrField: Instance.spec.forProvider.domainDnsIps
+    - submodule: instance
+      name: domain_fqdn
+      field: instance.domainFqdn
+      status: supported
+      mrField: Instance.spec.forProvider.domainFqdn
+    - submodule: instance
+      name: domain_iam_role_name
+      field: instance.domainIamRoleName
+      status: supported
+      mrField: Instance.spec.forProvider.domainIamRoleName
+    - submodule: instance
+      name: domain_ou
+      field: instance.domainOu
+      status: supported
+      mrField: Instance.spec.forProvider.domainOu
+    - submodule: instance
+      name: enabled_cloudwatch_logs_exports
+      field: instance.enabledCloudwatchLogsExports
+      status: supported
+      mrField: Instance.spec.forProvider.enabledCloudwatchLogsExports
+    - submodule: instance
+      name: engine
+      field: instance.engine
+      status: supported
+      mrField: Instance.spec.forProvider.engine
+    - submodule: instance
+      name: engine_lifecycle_support
+      field: instance.engineLifecycleSupport
+      status: supported
+      mrField: Instance.spec.forProvider.engineLifecycleSupport
+    - submodule: instance
+      name: engine_version
+      field: instance.engineVersion
+      status: supported
+      mrField: Instance.spec.forProvider.engineVersion
+    - submodule: instance
+      name: family
+      field: instance.family
+      status: supported
+      mrField: ParameterGroup.spec.forProvider.family
+    - submodule: instance
+      name: final_snapshot_identifier_prefix
+      field: instance.finalSnapshotIdentifierPrefix
+      status: supported
+      mrField: Instance.spec.forProvider.finalSnapshotIdentifier (<prefix>-<name>-<hex>)
+    - submodule: instance
+      name: iam_database_authentication_enabled
+      field: instance.iamDatabaseAuthenticationEnabled
+      status: supported
+      mrField: Instance.spec.forProvider.iamDatabaseAuthenticationEnabled
+    - submodule: instance
+      name: identifier
+      status: unsupported
+      reason: spec.name names the instance
+    - submodule: instance
+      name: instance_class
+      field: instance.instanceClass
+      status: supported
+      mrField: Instance.spec.forProvider.instanceClass
+    - submodule: instance
+      name: instance_use_identifier_prefix
+      status: unsupported
+      reason: 'names are fixed: spec.name names everything'
+    - submodule: instance
+      name: iops
+      field: instance.iops
+      status: supported
+      mrField: Instance.spec.forProvider.iops
+    - submodule: instance
+      name: kms_key_id
+      field: instance.kmsKeyId
+      status: supported
+      mrField: Instance.spec.forProvider.kmsKeyId
+    - submodule: instance
+      name: license_model
+      field: instance.licenseModel
+      status: supported
+      mrField: Instance.spec.forProvider.licenseModel
+    - submodule: instance
+      name: maintenance_window
+      field: instance.maintenanceWindow
+      status: supported
+      mrField: Instance.spec.forProvider.maintenanceWindow
+    - submodule: instance
+      name: major_engine_version
+      field: instance.majorEngineVersion
+      status: supported
+      mrField: OptionGroup.spec.forProvider.majorEngineVersion
+    - submodule: instance
+      name: manage_master_user_password
+      field: instance.manageMasterUserPassword
+      status: supported
+      mrField: Instance.spec.forProvider.manageMasterUserPassword
+    - submodule: instance
+      name: manage_master_user_password_rotation
+      field: instance.manageMasterUserPasswordRotation
+      status: supported
+      mrField: secretsmanager SecretRotation
+    - submodule: instance
+      name: master_user_password_rotate_immediately
+      field: instance.masterUserPasswordRotateImmediately
+      status: supported
+      mrField: SecretRotation.spec.forProvider.rotateImmediately
+    - submodule: instance
+      name: master_user_password_rotation_automatically_after_days
+      field: instance.masterUserPasswordRotationAutomaticallyAfterDays
+      status: supported
+      mrField: SecretRotation.spec.forProvider.rotationRules.automaticallyAfterDays
+    - submodule: instance
+      name: master_user_password_rotation_duration
+      field: instance.masterUserPasswordRotationDuration
+      status: supported
+      mrField: SecretRotation.spec.forProvider.rotationRules.duration
+    - submodule: instance
+      name: master_user_password_rotation_schedule_expression
+      field: instance.masterUserPasswordRotationScheduleExpression
+      status: supported
+      mrField: SecretRotation.spec.forProvider.rotationRules.scheduleExpression
+    - submodule: instance
+      name: master_user_secret_kms_key_id
+      field: instance.masterUserSecretKmsKeyId
+      status: supported
+      mrField: Instance.spec.forProvider.masterUserSecretKmsKeyId
+    - submodule: instance
+      name: max_allocated_storage
+      field: instance.maxAllocatedStorage
+      status: supported
+      mrField: Instance.spec.forProvider.maxAllocatedStorage
+    - submodule: instance
+      name: monitoring_interval
+      field: instance.monitoringInterval
+      status: supported
+      mrField: Instance.spec.forProvider.monitoringInterval
+    - submodule: instance
+      name: monitoring_role_arn
+      field: instance.monitoringRoleArn
+      status: supported
+      mrField: Instance.spec.forProvider.monitoringRoleArn
+    - submodule: instance
+      name: monitoring_role_description
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: instance
+      name: monitoring_role_name
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: instance
+      name: monitoring_role_permissions_boundary
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: instance
+      name: monitoring_role_use_name_prefix
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: instance
+      name: multi_az
+      field: instance.multiAz
+      status: supported
+      mrField: Instance.spec.forProvider.multiAz
+    - submodule: instance
+      name: nchar_character_set_name
+      field: instance.ncharCharacterSetName
+      status: supported
+      mrField: Instance.spec.forProvider.ncharCharacterSetName
+    - submodule: instance
+      name: network_type
+      field: instance.networkType
+      status: supported
+      mrField: Instance.spec.forProvider.networkType
+    - submodule: instance
+      name: option_group_description
+      field: instance.optionGroupDescription
+      status: supported
+      mrField: OptionGroup.spec.forProvider.optionGroupDescription
+    - submodule: instance
+      name: option_group_name
+      field: instance.optionGroupName
+      status: supported
+      mrField: Instance.spec.forProvider.optionGroupName / OptionGroup name
+    - submodule: instance
+      name: option_group_skip_destroy
+      field: instance.optionGroupSkipDestroy
+      status: supported
+      mrField: OptionGroup.spec.forProvider.skipDestroy
+    - submodule: instance
+      name: option_group_timeouts
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: instance
+      name: option_group_use_name_prefix
+      status: unsupported
+      reason: 'names are fixed: spec.name names everything'
+    - submodule: instance
+      name: options
+      field: instance.options
+      status: supported
+      mrField: OptionGroup.spec.forProvider.option
+    - submodule: instance
+      name: parameter_group_description
+      field: instance.parameterGroupDescription
+      status: supported
+      mrField: ParameterGroup.spec.forProvider.description
+    - submodule: instance
+      name: parameter_group_name
+      field: instance.parameterGroupName
+      status: supported
+      mrField: Instance.spec.forProvider.parameterGroupName / ParameterGroup name
+    - submodule: instance
+      name: parameter_group_skip_destroy
+      field: instance.parameterGroupSkipDestroy
+      status: supported
+      mrField: ParameterGroup.spec.forProvider.skipDestroy
+    - submodule: instance
+      name: parameter_group_use_name_prefix
+      status: unsupported
+      reason: 'names are fixed: spec.name names everything'
+    - submodule: instance
+      name: parameters
+      field: instance.parameters
+      status: supported
+      mrField: ParameterGroup.spec.forProvider.parameter
+    - submodule: instance
+      name: password_wo
+      status: unsupported
+      reason: 'secrets never go in an XR spec: the platform generates the password into the credentials Secret'
+    - submodule: instance
+      name: password_wo_version
+      status: unsupported
+      reason: 'secrets never go in an XR spec: the platform generates the password into the credentials Secret'
+    - submodule: instance
+      name: performance_insights_enabled
+      field: instance.performanceInsightsEnabled
+      status: supported
+      mrField: Instance.spec.forProvider.performanceInsightsEnabled
+    - submodule: instance
+      name: performance_insights_kms_key_id
+      field: instance.performanceInsightsKmsKeyId
+      status: supported
+      mrField: Instance.spec.forProvider.performanceInsightsKmsKeyId
+    - submodule: instance
+      name: performance_insights_retention_period
+      field: instance.performanceInsightsRetentionPeriod
+      status: supported
+      mrField: Instance.spec.forProvider.performanceInsightsRetentionPeriod
+    - submodule: instance
+      name: port
+      field: instance.port
+      status: supported
+      mrField: Instance.spec.forProvider.port
+    - submodule: instance
+      name: publicly_accessible
+      field: instance.publiclyAccessible
+      status: supported
+      mrField: Instance.spec.forProvider.publiclyAccessible
+    - submodule: instance
+      name: putin_khuylo
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: instance
+      name: region
+      status: unsupported
+      reason: spec.<cloud>.region, shared by the sub-blocks
+    - submodule: instance
+      name: replica_mode
+      field: instance.replicaMode
+      status: supported
+      mrField: Instance.spec.forProvider.replicaMode
+    - submodule: instance
+      name: replicate_source_db
+      field: instance.replicateSourceDb
+      status: supported
+      mrField: Instance.spec.forProvider.replicateSourceDb
+    - submodule: instance
+      name: restore_to_point_in_time
+      field: instance.restoreToPointInTime
+      status: supported
+      mrField: Instance.spec.forProvider.restoreToPointInTime
+    - submodule: instance
+      name: s3_import
+      field: instance.s3Import
+      status: supported
+      mrField: Instance.spec.forProvider.s3Import
+    - submodule: instance
+      name: skip_final_snapshot
+      field: instance.skipFinalSnapshot
+      status: supported
+      mrField: Instance.spec.forProvider.skipFinalSnapshot
+    - submodule: instance
+      name: snapshot_identifier
+      field: instance.snapshotIdentifier
+      status: supported
+      mrField: Instance.spec.forProvider.snapshotIdentifier
+    - submodule: instance
+      name: storage_encrypted
+      field: instance.storageEncrypted
+      status: supported
+      mrField: Instance.spec.forProvider.storageEncrypted
+    - submodule: instance
+      name: storage_throughput
+      field: instance.storageThroughput
+      status: supported
+      mrField: Instance.spec.forProvider.storageThroughput
+    - submodule: instance
+      name: storage_type
+      field: instance.storageType
+      status: supported
+      mrField: Instance.spec.forProvider.storageType
+    - submodule: instance
+      name: subnet_ids
+      field: instance.subnetIds
+      status: supported
+      mrField: SubnetGroup.spec.forProvider.subnetIds
+    - submodule: instance
+      name: tags
+      status: unsupported
+      reason: spec.tags (org tags added by the platform)
+    - submodule: instance
+      name: timeouts
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: instance
+      name: timezone
+      field: instance.timezone
+      status: supported
+      mrField: Instance.spec.forProvider.timezone
+    - submodule: instance
+      name: upgrade_storage_config
+      field: instance.upgradeStorageConfig
+      status: supported
+      mrField: Instance.spec.forProvider.upgradeStorageConfig
+    - submodule: instance
+      name: username
+      field: instance.username
+      status: supported
+      mrField: Instance.spec.forProvider.username
+    - submodule: instance
+      name: vpc_security_group_ids
+      field: instance.vpcSecurityGroupIds
+      status: supported
+      mrField: Instance.spec.forProvider.vpcSecurityGroupIds
+    - submodule: aurora
+      name: allocated_storage
+      field: aurora.allocatedStorage
+      status: supported
+      mrField: Cluster.spec.forProvider.allocatedStorage
+    - submodule: aurora
+      name: allow_major_version_upgrade
+      field: aurora.allowMajorVersionUpgrade
+      status: supported
+      mrField: Cluster.spec.forProvider.allowMajorVersionUpgrade
+    - submodule: aurora
+      name: apply_immediately
+      field: aurora.applyImmediately
+      status: supported
+      mrField: Cluster.spec.forProvider.applyImmediately
+    - submodule: aurora
+      name: auto_minor_version_upgrade
+      field: aurora.autoMinorVersionUpgrade
+      status: supported
+      mrField: Cluster.spec.forProvider.autoMinorVersionUpgrade
+    - submodule: aurora
+      name: autoscaling_enabled
+      field: aurora.autoscalingEnabled
+      status: supported
+      mrField: appautoscaling Target + Policy
+    - submodule: aurora
+      name: autoscaling_max_capacity
+      field: aurora.autoscalingMaxCapacity
+      status: supported
+      mrField: Target.spec.forProvider.maxCapacity
+    - submodule: aurora
+      name: autoscaling_min_capacity
+      field: aurora.autoscalingMinCapacity
+      status: supported
+      mrField: Target.spec.forProvider.minCapacity
+    - submodule: aurora
+      name: autoscaling_policy_name
+      field: aurora.autoscalingPolicyName
+      status: supported
+      mrField: Policy name
+    - submodule: aurora
+      name: autoscaling_scale_in_cooldown
+      field: aurora.autoscalingScaleInCooldown
+      status: supported
+      mrField: Policy.targetTrackingScalingPolicyConfiguration.scaleInCooldown
+    - submodule: aurora
+      name: autoscaling_scale_out_cooldown
+      field: aurora.autoscalingScaleOutCooldown
+      status: supported
+      mrField: Policy.targetTrackingScalingPolicyConfiguration.scaleOutCooldown
+    - submodule: aurora
+      name: autoscaling_target_connections
+      field: aurora.autoscalingTargetConnections
+      status: supported
+      mrField: Policy.targetTrackingScalingPolicyConfiguration.targetValue
+    - submodule: aurora
+      name: autoscaling_target_cpu
+      field: aurora.autoscalingTargetCpu
+      status: supported
+      mrField: Policy.targetTrackingScalingPolicyConfiguration.targetValue
+    - submodule: aurora
+      name: availability_zones
+      field: aurora.availabilityZones
+      status: supported
+      mrField: Cluster.spec.forProvider.availabilityZones
+    - submodule: aurora
+      name: backtrack_window
+      field: aurora.backtrackWindow
+      status: supported
+      mrField: Cluster.spec.forProvider.backtrackWindow
+    - submodule: aurora
+      name: backup_retention_period
+      field: aurora.backupRetentionPeriod
+      status: supported
+      mrField: Cluster.spec.forProvider.backupRetentionPeriod
+    - submodule: aurora
+      name: cloudwatch_log_group_class
+      field: aurora.cloudwatchLogGroupClass
+      status: supported
+      mrField: Group.spec.forProvider.logGroupClass
+    - submodule: aurora
+      name: cloudwatch_log_group_kms_key_id
+      field: aurora.cloudwatchLogGroupKmsKeyId
+      status: supported
+      mrField: Group.spec.forProvider.kmsKeyId
+    - submodule: aurora
+      name: cloudwatch_log_group_retention_in_days
+      field: aurora.cloudwatchLogGroupRetentionInDays
+      status: supported
+      mrField: Group.spec.forProvider.retentionInDays
+    - submodule: aurora
+      name: cloudwatch_log_group_skip_destroy
+      field: aurora.cloudwatchLogGroupSkipDestroy
+      status: supported
+      mrField: Group.spec.forProvider.skipDestroy
+    - submodule: aurora
+      name: cloudwatch_log_group_tags
+      field: aurora.cloudwatchLogGroupTags
+      status: supported
+      mrField: Group.spec.forProvider.tags
+    - submodule: aurora
+      name: cluster_activity_stream
+      field: aurora.clusterActivityStream
+      status: supported
+      mrField: ClusterActivityStream
+    - submodule: aurora
+      name: cluster_ca_cert_identifier
+      field: aurora.clusterCaCertIdentifier
+      status: supported
+      mrField: Cluster.spec.forProvider.caCertificateIdentifier (+ instances)
+    - submodule: aurora
+      name: cluster_db_instance_parameter_group_name
+      field: aurora.clusterDbInstanceParameterGroupName
+      status: supported
+      mrField: Cluster.spec.forProvider.dbInstanceParameterGroupName
+    - submodule: aurora
+      name: cluster_instance_class
+      field: aurora.clusterInstanceClass
+      status: supported
+      mrField: Cluster.dbClusterInstanceClass / ClusterInstance.instanceClass
+    - submodule: aurora
+      name: cluster_members
+      field: aurora.clusterMembers
+      status: supported
+      mrField: Cluster.spec.forProvider.clusterMembers
+    - submodule: aurora
+      name: cluster_monitoring_interval
+      field: aurora.clusterMonitoringInterval
+      status: supported
+      mrField: Cluster.spec.forProvider.monitoringInterval (+ instances)
+    - submodule: aurora
+      name: cluster_parameter_group
+      field: aurora.clusterParameterGroup
+      status: supported
+      mrField: ClusterParameterGroup
+    - submodule: aurora
+      name: cluster_parameter_group_name
+      field: aurora.clusterParameterGroupName
+      status: supported
+      mrField: Cluster.spec.forProvider.dbClusterParameterGroupName
+    - submodule: aurora
+      name: cluster_performance_insights_enabled
+      field: aurora.clusterPerformanceInsightsEnabled
+      status: supported
+      mrField: Cluster.spec.forProvider.performanceInsightsEnabled (+ instances)
+    - submodule: aurora
+      name: cluster_performance_insights_kms_key_id
+      field: aurora.clusterPerformanceInsightsKmsKeyId
+      status: supported
+      mrField: Cluster.spec.forProvider.performanceInsightsKmsKeyId (+ instances)
+    - submodule: aurora
+      name: cluster_performance_insights_retention_period
+      field: aurora.clusterPerformanceInsightsRetentionPeriod
+      status: supported
+      mrField: Cluster.spec.forProvider.performanceInsightsRetentionPeriod (+ instances)
+    - submodule: aurora
+      name: cluster_scalability_type
+      field: aurora.clusterScalabilityType
+      status: supported
+      mrField: Cluster.spec.forProvider.clusterScalabilityType
+    - submodule: aurora
+      name: cluster_tags
+      field: aurora.clusterTags
+      status: supported
+      mrField: Cluster.spec.forProvider.tags
+    - submodule: aurora
+      name: cluster_timeouts
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: aurora
+      name: cluster_use_name_prefix
+      status: unsupported
+      reason: 'names are fixed: spec.name names everything'
+    - submodule: aurora
+      name: copy_tags_to_snapshot
+      field: aurora.copyTagsToSnapshot
+      status: supported
+      mrField: Cluster.spec.forProvider.copyTagsToSnapshot
+    - submodule: aurora
+      name: create
+      status: unsupported
+      reason: XR existence controls creation
+    - submodule: aurora
+      name: create_cloudwatch_log_group
+      field: aurora.createCloudwatchLogGroup
+      status: supported
+      mrField: cloudwatchlogs Group (one per export)
+    - submodule: aurora
+      name: create_db_subnet_group
+      field: aurora.createDbSubnetGroup
+      status: supported
+      mrField: SubnetGroup
+    - submodule: aurora
+      name: create_monitoring_role
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: aurora
+      name: create_security_group
+      field: aurora.createSecurityGroup
+      status: supported
+      mrField: ec2 SecurityGroup
+    - submodule: aurora
+      name: database_insights_mode
+      field: aurora.databaseInsightsMode
+      status: supported
+      mrField: Cluster.spec.forProvider.databaseInsightsMode
+    - submodule: aurora
+      name: database_name
+      field: aurora.databaseName
+      status: supported
+      mrField: Cluster.spec.forProvider.databaseName
+    - submodule: aurora
+      name: db_parameter_group
+      field: aurora.dbParameterGroup
+      status: supported
+      mrField: ParameterGroup
+    - submodule: aurora
+      name: db_subnet_group_name
+      field: aurora.dbSubnetGroupName
+      status: supported
+      mrField: Cluster.dbSubnetGroupName / SubnetGroup name
+    - submodule: aurora
+      name: delete_automated_backups
+      field: aurora.deleteAutomatedBackups
+      status: supported
+      mrField: Cluster.spec.forProvider.deleteAutomatedBackups
+    - submodule: aurora
+      name: deletion_protection
+      field: aurora.deletionProtection
+      status: supported
+      mrField: Cluster.spec.forProvider.deletionProtection
+    - submodule: aurora
+      name: domain
+      field: aurora.domain
+      status: supported
+      mrField: Cluster.spec.forProvider.domain
+    - submodule: aurora
+      name: domain_iam_role_name
+      field: aurora.domainIamRoleName
+      status: supported
+      mrField: Cluster.spec.forProvider.domainIamRoleName
+    - submodule: aurora
+      name: enable_global_write_forwarding
+      field: aurora.enableGlobalWriteForwarding
+      status: supported
+      mrField: Cluster.spec.forProvider.enableGlobalWriteForwarding
+    - submodule: aurora
+      name: enable_http_endpoint
+      field: aurora.enableHttpEndpoint
+      status: supported
+      mrField: Cluster.spec.forProvider.enableHttpEndpoint
+    - submodule: aurora
+      name: enable_local_write_forwarding
+      field: aurora.enableLocalWriteForwarding
+      status: supported
+      mrField: Cluster.spec.forProvider.enableLocalWriteForwarding
+    - submodule: aurora
+      name: enabled_cloudwatch_logs_exports
+      field: aurora.enabledCloudwatchLogsExports
+      status: supported
+      mrField: Cluster.spec.forProvider.enabledCloudwatchLogsExports
+    - submodule: aurora
+      name: endpoints
+      field: aurora.endpoints
+      status: supported
+      mrField: ClusterEndpoint (one per entry)
+    - submodule: aurora
+      name: engine
+      field: aurora.engine
+      status: supported
+      mrField: Cluster.spec.forProvider.engine
+    - submodule: aurora
+      name: engine_lifecycle_support
+      field: aurora.engineLifecycleSupport
+      status: supported
+      mrField: Cluster.spec.forProvider.engineLifecycleSupport
+    - submodule: aurora
+      name: engine_mode
+      field: aurora.engineMode
+      status: supported
+      mrField: Cluster.spec.forProvider.engineMode
+    - submodule: aurora
+      name: engine_version
+      field: aurora.engineVersion
+      status: supported
+      mrField: Cluster.spec.forProvider.engineVersion
+    - submodule: aurora
+      name: final_snapshot_identifier
+      field: aurora.finalSnapshotIdentifier
+      status: supported
+      mrField: Cluster.spec.forProvider.finalSnapshotIdentifier
+    - submodule: aurora
+      name: global_cluster_identifier
+      field: aurora.globalClusterIdentifier
+      status: supported
+      mrField: Cluster.spec.forProvider.globalClusterIdentifier
+    - submodule: aurora
+      name: iam_database_authentication_enabled
+      field: aurora.iamDatabaseAuthenticationEnabled
+      status: supported
+      mrField: Cluster.spec.forProvider.iamDatabaseAuthenticationEnabled
+    - submodule: aurora
+      name: iam_role_description
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: aurora
+      name: iam_role_max_session_duration
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: aurora
+      name: iam_role_name
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: aurora
+      name: iam_role_path
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: aurora
+      name: iam_role_permissions_boundary
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: aurora
+      name: iam_role_use_name_prefix
+      status: unsupported
+      reason: app XRs don't create IAM roles (the provider would need iam:CreateRole); pass monitoringRoleArn
+    - submodule: aurora
+      name: instance_timeouts
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: aurora
+      name: instances
+      field: aurora.instances
+      status: supported
+      mrField: ClusterInstance (one per entry)
+    - submodule: aurora
+      name: instances_use_identifier_prefix
+      status: unsupported
+      reason: 'names are fixed: spec.name names everything'
+    - submodule: aurora
+      name: iops
+      field: aurora.iops
+      status: supported
+      mrField: Cluster.spec.forProvider.iops
+    - submodule: aurora
+      name: is_primary_cluster
+      field: aurora.isPrimaryCluster
+      status: supported
+      mrField: Cluster.spec.forProvider.isPrimaryCluster
+    - submodule: aurora
+      name: kms_key_id
+      field: aurora.kmsKeyId
+      status: supported
+      mrField: Cluster.spec.forProvider.kmsKeyId
+    - submodule: aurora
+      name: manage_master_user_password
+      field: aurora.manageMasterUserPassword
+      status: supported
+      mrField: Cluster.spec.forProvider.manageMasterUserPassword
+    - submodule: aurora
+      name: manage_master_user_password_rotation
+      field: aurora.manageMasterUserPasswordRotation
+      status: supported
+      mrField: secretsmanager SecretRotation
+    - submodule: aurora
+      name: master_password_wo
+      status: unsupported
+      reason: 'secrets never go in an XR spec: the platform generates the password into the credentials Secret'
+    - submodule: aurora
+      name: master_password_wo_version
+      status: unsupported
+      reason: 'secrets never go in an XR spec: the platform generates the password into the credentials Secret'
+    - submodule: aurora
+      name: master_user_password_rotate_immediately
+      field: aurora.masterUserPasswordRotateImmediately
+      status: supported
+      mrField: SecretRotation.spec.forProvider.rotateImmediately
+    - submodule: aurora
+      name: master_user_password_rotation_automatically_after_days
+      field: aurora.masterUserPasswordRotationAutomaticallyAfterDays
+      status: supported
+      mrField: SecretRotation.spec.forProvider.rotationRules.automaticallyAfterDays
+    - submodule: aurora
+      name: master_user_password_rotation_duration
+      field: aurora.masterUserPasswordRotationDuration
+      status: supported
+      mrField: SecretRotation.spec.forProvider.rotationRules.duration
+    - submodule: aurora
+      name: master_user_password_rotation_schedule_expression
+      field: aurora.masterUserPasswordRotationScheduleExpression
+      status: supported
+      mrField: SecretRotation.spec.forProvider.rotationRules.scheduleExpression
+    - submodule: aurora
+      name: master_user_secret_kms_key_id
+      field: aurora.masterUserSecretKmsKeyId
+      status: supported
+      mrField: Cluster.spec.forProvider.masterUserSecretKmsKeyId
+    - submodule: aurora
+      name: master_username
+      field: aurora.masterUsername
+      status: supported
+      mrField: Cluster.spec.forProvider.masterUsername
+    - submodule: aurora
+      name: monitoring_role_arn
+      field: aurora.monitoringRoleArn
+      status: supported
+      mrField: Cluster.spec.forProvider.monitoringRoleArn
+    - submodule: aurora
+      name: name
+      status: unsupported
+      reason: spec.name names the cluster
+    - submodule: aurora
+      name: network_type
+      field: aurora.networkType
+      status: supported
+      mrField: Cluster.spec.forProvider.networkType
+    - submodule: aurora
+      name: port
+      field: aurora.port
+      status: supported
+      mrField: Cluster.spec.forProvider.port
+    - submodule: aurora
+      name: predefined_metric_type
+      field: aurora.predefinedMetricType
+      status: supported
+      mrField: Policy.targetTrackingScalingPolicyConfiguration.predefinedMetricSpecification
+    - submodule: aurora
+      name: preferred_backup_window
+      field: aurora.preferredBackupWindow
+      status: supported
+      mrField: Cluster.spec.forProvider.preferredBackupWindow
+    - submodule: aurora
+      name: preferred_maintenance_window
+      field: aurora.preferredMaintenanceWindow
+      status: supported
+      mrField: Cluster.spec.forProvider.preferredMaintenanceWindow
+    - submodule: aurora
+      name: putin_khuylo
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: aurora
+      name: region
+      status: unsupported
+      reason: spec.<cloud>.region, shared by the sub-blocks
+    - submodule: aurora
+      name: replication_source_identifier
+      field: aurora.replicationSourceIdentifier
+      status: supported
+      mrField: Cluster.spec.forProvider.replicationSourceIdentifier
+    - submodule: aurora
+      name: restore_to_point_in_time
+      field: aurora.restoreToPointInTime
+      status: supported
+      mrField: Cluster.spec.forProvider.restoreToPointInTime
+    - submodule: aurora
+      name: role_associations
+      field: aurora.roleAssociations
+      status: supported
+      mrField: ClusterRoleAssociation (one per entry)
+    - submodule: aurora
+      name: s3_import
+      field: aurora.s3Import
+      status: supported
+      mrField: Cluster.spec.forProvider.s3Import
+    - submodule: aurora
+      name: scaling_configuration
+      field: aurora.scalingConfiguration
+      status: supported
+      mrField: Cluster.spec.forProvider.scalingConfiguration
+    - submodule: aurora
+      name: security_group_description
+      field: aurora.securityGroupDescription
+      status: supported
+      mrField: SecurityGroup.spec.forProvider.description
+    - submodule: aurora
+      name: security_group_egress_rules
+      field: aurora.securityGroupEgressRules
+      status: supported
+      mrField: ec2 SecurityGroupEgressRule (one per entry)
+    - submodule: aurora
+      name: security_group_ingress_rules
+      field: aurora.securityGroupIngressRules
+      status: supported
+      mrField: ec2 SecurityGroupIngressRule (one per entry)
+    - submodule: aurora
+      name: security_group_name
+      field: aurora.securityGroupName
+      status: supported
+      mrField: SecurityGroup name
+    - submodule: aurora
+      name: security_group_tags
+      field: aurora.securityGroupTags
+      status: supported
+      mrField: SecurityGroup.spec.forProvider.tags
+    - submodule: aurora
+      name: security_group_use_name_prefix
+      status: unsupported
+      reason: 'names are fixed: spec.name names everything'
+    - submodule: aurora
+      name: serverlessv2_scaling_configuration
+      field: aurora.serverlessv2ScalingConfiguration
+      status: supported
+      mrField: Cluster.spec.forProvider.serverlessv2ScalingConfiguration
+    - submodule: aurora
+      name: shard_group
+      status: unsupported
+      reason: provider-aws-rds v2.10.0 has no ShardGroup MR
+    - submodule: aurora
+      name: skip_final_snapshot
+      field: aurora.skipFinalSnapshot
+      status: supported
+      mrField: Cluster.spec.forProvider.skipFinalSnapshot
+    - submodule: aurora
+      name: snapshot_identifier
+      field: aurora.snapshotIdentifier
+      status: supported
+      mrField: Cluster.spec.forProvider.snapshotIdentifier
+    - submodule: aurora
+      name: source_region
+      field: aurora.sourceRegion
+      status: supported
+      mrField: Cluster.spec.forProvider.sourceRegion
+    - submodule: aurora
+      name: storage_encrypted
+      field: aurora.storageEncrypted
+      status: supported
+      mrField: Cluster.spec.forProvider.storageEncrypted
+    - submodule: aurora
+      name: storage_type
+      field: aurora.storageType
+      status: supported
+      mrField: Cluster.spec.forProvider.storageType
+    - submodule: aurora
+      name: subnets
+      field: aurora.subnets
+      status: supported
+      mrField: SubnetGroup.spec.forProvider.subnetIds
+    - submodule: aurora
+      name: tags
+      status: unsupported
+      reason: spec.tags (org tags added by the platform)
+    - submodule: aurora
+      name: vpc_id
+      field: aurora.vpcId
+      status: supported
+      mrField: SecurityGroup.spec.forProvider.vpcId
+    - submodule: aurora
+      name: vpc_security_group_ids
+      field: aurora.vpcSecurityGroupIds
+      status: supported
+      mrField: Cluster.spec.forProvider.vpcSecurityGroupIds (+ the created group)
+  gcp:
+    modules:
+      postgresql:
+        module: terraform-google-modules/sql-db/google//modules/postgresql
+        version: 28.4.0
+      mysql:
+        module: terraform-google-modules/sql-db/google//modules/mysql
+        version: 28.4.0
+    variables:
+    - submodule: postgresql
+      name: activation_policy
+      field: postgresql.activationPolicy
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.activationPolicy
+    - submodule: postgresql
+      name: additional_databases
+      field: postgresql.additionalDatabases
+      status: supported
+      mrField: Database (one per entry)
+    - submodule: postgresql
+      name: additional_users
+      field: postgresql.additionalUsers
+      status: supported
+      mrField: User (one per entry; passwords generated)
+    - submodule: postgresql
+      name: availability_type
+      field: postgresql.availabilityType
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.availabilityType
+    - submodule: postgresql
+      name: backup_configuration
+      field: postgresql.backupConfiguration
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.backupConfiguration
+    - submodule: postgresql
+      name: connection_pool_config
+      field: postgresql.connectionPoolConfig
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.connectionPoolConfig
+    - submodule: postgresql
+      name: connector_enforcement
+      field: postgresql.connectorEnforcement
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.connectorEnforcement
+    - submodule: postgresql
+      name: create_kms_key_handle
+      status: unsupported
+      reason: provider-gcp-kms v3.2.0 has no KeyHandle MR
+    - submodule: postgresql
+      name: create_timeout
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: postgresql
+      name: data_cache_enabled
+      field: postgresql.dataCacheEnabled
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.dataCacheConfig.dataCacheEnabled
+    - submodule: postgresql
+      name: data_disk_provisioned_iops
+      field: postgresql.dataDiskProvisionedIops
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.dataDiskProvisionedIops
+    - submodule: postgresql
+      name: data_disk_provisioned_throughput
+      field: postgresql.dataDiskProvisionedThroughput
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.dataDiskProvisionedThroughput
+    - submodule: postgresql
+      name: database_deletion_policy
+      field: postgresql.databaseDeletionPolicy
+      status: supported
+      mrField: Database.spec.forProvider.deletionPolicy
+    - submodule: postgresql
+      name: database_flags
+      field: postgresql.databaseFlags
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.databaseFlags
+    - submodule: postgresql
+      name: database_integration_roles
+      field: postgresql.databaseIntegrationRoles
+      status: supported
+      mrField: cloudplatform ProjectIAMMember (one per role)
+    - submodule: postgresql
+      name: database_version
+      field: postgresql.databaseVersion
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.databaseVersion
+    - submodule: postgresql
+      name: db_charset
+      field: postgresql.dbCharset
+      status: supported
+      mrField: Database.spec.forProvider.charset
+    - submodule: postgresql
+      name: db_collation
+      field: postgresql.dbCollation
+      status: supported
+      mrField: Database.spec.forProvider.collation
+    - submodule: postgresql
+      name: db_name
+      field: postgresql.dbName
+      status: supported
+      mrField: Database name
+    - submodule: postgresql
+      name: delete_timeout
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: postgresql
+      name: deletion_protection
+      field: postgresql.deletionProtection
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.deletionProtection
+    - submodule: postgresql
+      name: deletion_protection_enabled
+      field: postgresql.deletionProtectionEnabled
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.deletionProtectionEnabled
+    - submodule: postgresql
+      name: deny_maintenance_period
+      field: postgresql.denyMaintenancePeriod
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.denyMaintenancePeriod
+    - submodule: postgresql
+      name: disk_autoresize
+      field: postgresql.diskAutoresize
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.diskAutoresize
+    - submodule: postgresql
+      name: disk_autoresize_limit
+      field: postgresql.diskAutoresizeLimit
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.diskAutoresizeLimit
+    - submodule: postgresql
+      name: disk_size
+      field: postgresql.diskSize
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.diskSize
+    - submodule: postgresql
+      name: disk_type
+      field: postgresql.diskType
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.diskType
+    - submodule: postgresql
+      name: edition
+      field: postgresql.edition
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.edition
+    - submodule: postgresql
+      name: enable_dataplex_integration
+      field: postgresql.enableDataplexIntegration
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.enableDataplexIntegration
+    - submodule: postgresql
+      name: enable_default_db
+      field: postgresql.enableDefaultDb
+      status: supported
+      mrField: Database
+    - submodule: postgresql
+      name: enable_default_user
+      field: postgresql.enableDefaultUser
+      status: supported
+      mrField: User
+    - submodule: postgresql
+      name: enable_google_ml_integration
+      field: postgresql.enableGoogleMlIntegration
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.enableGoogleMlIntegration
+    - submodule: postgresql
+      name: enable_random_password_special
+      field: postgresql.enableRandomPasswordSpecial
+      status: supported
+      mrField: generated passwords (credentials Secret)
+    - submodule: postgresql
+      name: encryption_key_name
+      field: postgresql.encryptionKeyName
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.encryptionKeyName
+    - submodule: postgresql
+      name: failover_dr_replica_name
+      field: postgresql.failoverDrReplicaName
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.replicationCluster.failoverDrReplicaName
+    - submodule: postgresql
+      name: final_backup_config
+      field: postgresql.finalBackupConfig
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.finalBackupConfig
+    - submodule: postgresql
+      name: follow_gae_application
+      field: postgresql.followGaeApplication
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.locationPreference.followGaeApplication
+    - submodule: postgresql
+      name: iam_users
+      field: postgresql.iamUsers
+      status: supported
+      mrField: User (type CLOUD_IAM_*)
+    - submodule: postgresql
+      name: insights_config
+      field: postgresql.insightsConfig
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.insightsConfig
+    - submodule: postgresql
+      name: instance_type
+      field: postgresql.instanceType
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.instanceType
+    - submodule: postgresql
+      name: ip_configuration
+      field: postgresql.ipConfiguration
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.ipConfiguration
+    - submodule: postgresql
+      name: kms_key_handle_name
+      status: unsupported
+      reason: provider-gcp-kms v3.2.0 has no KeyHandle MR
+    - submodule: postgresql
+      name: maintenance_version
+      field: postgresql.maintenanceVersion
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.maintenanceVersion
+    - submodule: postgresql
+      name: maintenance_window_day
+      field: postgresql.maintenanceWindowDay
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.maintenanceWindow.day
+    - submodule: postgresql
+      name: maintenance_window_hour
+      field: postgresql.maintenanceWindowHour
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.maintenanceWindow.hour
+    - submodule: postgresql
+      name: maintenance_window_update_track
+      field: postgresql.maintenanceWindowUpdateTrack
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.maintenanceWindow.updateTrack
+    - submodule: postgresql
+      name: master_instance_name
+      field: postgresql.masterInstanceName
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.masterInstanceName
+    - submodule: postgresql
+      name: module_depends_on
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: postgresql
+      name: name
+      status: unsupported
+      reason: spec.name names the instance
+    - submodule: postgresql
+      name: password_validation_policy_config
+      field: postgresql.passwordValidationPolicyConfig
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.passwordValidationPolicy
+    - submodule: postgresql
+      name: pricing_plan
+      field: postgresql.pricingPlan
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.pricingPlan
+    - submodule: postgresql
+      name: project_id
+      status: unsupported
+      reason: the provider's project (setting gcpProject), like the AWS account
+    - submodule: postgresql
+      name: random_instance_name
+      status: unsupported
+      reason: 'names are fixed: spec.name names everything'
+    - submodule: postgresql
+      name: read_replica_deletion_protection
+      field: postgresql.readReplicaDeletionProtection
+      status: supported
+      mrField: replica DatabaseInstance.deletionProtection
+    - submodule: postgresql
+      name: read_replica_deletion_protection_enabled
+      field: postgresql.readReplicaDeletionProtectionEnabled
+      status: supported
+      mrField: replica DatabaseInstance.settings.deletionProtectionEnabled
+    - submodule: postgresql
+      name: read_replica_name_suffix
+      field: postgresql.readReplicaNameSuffix
+      status: supported
+      mrField: read replica names
+    - submodule: postgresql
+      name: read_replicas
+      field: postgresql.readReplicas
+      status: supported
+      mrField: DatabaseInstance (one per entry, masterInstanceName = the primary)
+    - submodule: postgresql
+      name: region
+      status: unsupported
+      reason: spec.gcp.region, shared by the sub-blocks
+    - submodule: postgresql
+      name: retain_backups_on_delete
+      field: postgresql.retainBackupsOnDelete
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.retainBackupsOnDelete
+    - submodule: postgresql
+      name: root_password
+      status: unsupported
+      reason: 'secrets never go in an XR spec: the platform generates the password into the credentials Secret'
+    - submodule: postgresql
+      name: secondary_zone
+      field: postgresql.secondaryZone
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.locationPreference.secondaryZone
+    - submodule: postgresql
+      name: tier
+      field: postgresql.tier
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.tier
+    - submodule: postgresql
+      name: update_timeout
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: postgresql
+      name: use_autokey
+      status: unsupported
+      reason: provider-gcp-kms v3.2.0 has no KeyHandle MR (Cloud KMS Autokey); use encryptionKeyName
+    - submodule: postgresql
+      name: user_deletion_policy
+      field: postgresql.userDeletionPolicy
+      status: supported
+      mrField: User.spec.forProvider.deletionPolicy
+    - submodule: postgresql
+      name: user_labels
+      field: postgresql.userLabels
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.userLabels
+    - submodule: postgresql
+      name: user_name
+      field: postgresql.userName
+      status: supported
+      mrField: User name
+    - submodule: postgresql
+      name: user_password
+      status: unsupported
+      reason: 'secrets never go in an XR spec: the platform generates the password into the credentials Secret'
+    - submodule: postgresql
+      name: zone
+      field: postgresql.zone
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.locationPreference.zone
+    - submodule: mysql
+      name: activation_policy
+      field: mysql.activationPolicy
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.activationPolicy
+    - submodule: mysql
+      name: additional_databases
+      field: mysql.additionalDatabases
+      status: supported
+      mrField: Database (one per entry)
+    - submodule: mysql
+      name: additional_users
+      field: mysql.additionalUsers
+      status: supported
+      mrField: User (one per entry; passwords generated)
+    - submodule: mysql
+      name: auto_upgrade_enabled
+      field: mysql.autoUpgradeEnabled
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.autoUpgradeEnabled
+    - submodule: mysql
+      name: availability_type
+      field: mysql.availabilityType
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.availabilityType
+    - submodule: mysql
+      name: backup_configuration
+      field: mysql.backupConfiguration
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.backupConfiguration
+    - submodule: mysql
+      name: connection_pool_config
+      field: mysql.connectionPoolConfig
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.connectionPoolConfig
+    - submodule: mysql
+      name: connector_enforcement
+      field: mysql.connectorEnforcement
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.connectorEnforcement
+    - submodule: mysql
+      name: create_timeout
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: mysql
+      name: data_cache_enabled
+      field: mysql.dataCacheEnabled
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.dataCacheConfig.dataCacheEnabled
+    - submodule: mysql
+      name: data_disk_provisioned_iops
+      field: mysql.dataDiskProvisionedIops
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.dataDiskProvisionedIops
+    - submodule: mysql
+      name: data_disk_provisioned_throughput
+      field: mysql.dataDiskProvisionedThroughput
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.dataDiskProvisionedThroughput
+    - submodule: mysql
+      name: database_flags
+      field: mysql.databaseFlags
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.databaseFlags
+    - submodule: mysql
+      name: database_integration_roles
+      field: mysql.databaseIntegrationRoles
+      status: supported
+      mrField: cloudplatform ProjectIAMMember (one per role)
+    - submodule: mysql
+      name: database_version
+      field: mysql.databaseVersion
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.databaseVersion
+    - submodule: mysql
+      name: db_charset
+      field: mysql.dbCharset
+      status: supported
+      mrField: Database.spec.forProvider.charset
+    - submodule: mysql
+      name: db_collation
+      field: mysql.dbCollation
+      status: supported
+      mrField: Database.spec.forProvider.collation
+    - submodule: mysql
+      name: db_name
+      field: mysql.dbName
+      status: supported
+      mrField: Database name
+    - submodule: mysql
+      name: delete_timeout
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: mysql
+      name: deletion_protection
+      field: mysql.deletionProtection
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.deletionProtection
+    - submodule: mysql
+      name: deletion_protection_enabled
+      field: mysql.deletionProtectionEnabled
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.deletionProtectionEnabled
+    - submodule: mysql
+      name: deny_maintenance_period
+      field: mysql.denyMaintenancePeriod
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.denyMaintenancePeriod
+    - submodule: mysql
+      name: disk_autoresize
+      field: mysql.diskAutoresize
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.diskAutoresize
+    - submodule: mysql
+      name: disk_autoresize_limit
+      field: mysql.diskAutoresizeLimit
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.diskAutoresizeLimit
+    - submodule: mysql
+      name: disk_size
+      field: mysql.diskSize
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.diskSize
+    - submodule: mysql
+      name: disk_type
+      field: mysql.diskType
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.diskType
+    - submodule: mysql
+      name: edition
+      field: mysql.edition
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.edition
+    - submodule: mysql
+      name: enable_dataplex_integration
+      field: mysql.enableDataplexIntegration
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.enableDataplexIntegration
+    - submodule: mysql
+      name: enable_default_db
+      field: mysql.enableDefaultDb
+      status: supported
+      mrField: Database
+    - submodule: mysql
+      name: enable_default_user
+      field: mysql.enableDefaultUser
+      status: supported
+      mrField: User
+    - submodule: mysql
+      name: enable_google_ml_integration
+      field: mysql.enableGoogleMlIntegration
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.enableGoogleMlIntegration
+    - submodule: mysql
+      name: enable_random_password_special
+      field: mysql.enableRandomPasswordSpecial
+      status: supported
+      mrField: generated passwords (credentials Secret)
+    - submodule: mysql
+      name: encryption_key_name
+      field: mysql.encryptionKeyName
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.encryptionKeyName
+    - submodule: mysql
+      name: failover_dr_replica_name
+      field: mysql.failoverDrReplicaName
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.replicationCluster.failoverDrReplicaName
+    - submodule: mysql
+      name: final_backup_config
+      field: mysql.finalBackupConfig
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.finalBackupConfig
+    - submodule: mysql
+      name: follow_gae_application
+      field: mysql.followGaeApplication
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.locationPreference.followGaeApplication
+    - submodule: mysql
+      name: iam_users
+      field: mysql.iamUsers
+      status: supported
+      mrField: User (type CLOUD_IAM_*)
+    - submodule: mysql
+      name: insights_config
+      field: mysql.insightsConfig
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.insightsConfig
+    - submodule: mysql
+      name: instance_type
+      field: mysql.instanceType
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.instanceType
+    - submodule: mysql
+      name: ip_configuration
+      field: mysql.ipConfiguration
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.ipConfiguration
+    - submodule: mysql
+      name: maintenance_version
+      field: mysql.maintenanceVersion
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.maintenanceVersion
+    - submodule: mysql
+      name: maintenance_window_day
+      field: mysql.maintenanceWindowDay
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.maintenanceWindow.day
+    - submodule: mysql
+      name: maintenance_window_hour
+      field: mysql.maintenanceWindowHour
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.maintenanceWindow.hour
+    - submodule: mysql
+      name: maintenance_window_update_track
+      field: mysql.maintenanceWindowUpdateTrack
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.maintenanceWindow.updateTrack
+    - submodule: mysql
+      name: master_instance_name
+      field: mysql.masterInstanceName
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.masterInstanceName
+    - submodule: mysql
+      name: module_depends_on
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: mysql
+      name: name
+      status: unsupported
+      reason: spec.name names the instance
+    - submodule: mysql
+      name: password_validation_policy_config
+      field: mysql.passwordValidationPolicyConfig
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.passwordValidationPolicy
+    - submodule: mysql
+      name: pricing_plan
+      field: mysql.pricingPlan
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.pricingPlan
+    - submodule: mysql
+      name: project_id
+      status: unsupported
+      reason: the provider's project (setting gcpProject), like the AWS account
+    - submodule: mysql
+      name: random_instance_name
+      status: unsupported
+      reason: 'names are fixed: spec.name names everything'
+    - submodule: mysql
+      name: read_replica_deletion_protection
+      field: mysql.readReplicaDeletionProtection
+      status: supported
+      mrField: replica DatabaseInstance.deletionProtection
+    - submodule: mysql
+      name: read_replica_deletion_protection_enabled
+      field: mysql.readReplicaDeletionProtectionEnabled
+      status: supported
+      mrField: replica DatabaseInstance.settings.deletionProtectionEnabled
+    - submodule: mysql
+      name: read_replica_name_suffix
+      field: mysql.readReplicaNameSuffix
+      status: supported
+      mrField: read replica names
+    - submodule: mysql
+      name: read_replicas
+      field: mysql.readReplicas
+      status: supported
+      mrField: DatabaseInstance (one per entry, masterInstanceName = the primary)
+    - submodule: mysql
+      name: region
+      status: unsupported
+      reason: spec.gcp.region, shared by the sub-blocks
+    - submodule: mysql
+      name: replica_database_version
+      field: mysql.replicaDatabaseVersion
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.databaseVersion (read replicas)
+    - submodule: mysql
+      name: retain_backups_on_delete
+      field: mysql.retainBackupsOnDelete
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.retainBackupsOnDelete
+    - submodule: mysql
+      name: root_password
+      status: unsupported
+      reason: 'secrets never go in an XR spec: the platform generates the password into the credentials Secret'
+    - submodule: mysql
+      name: secondary_zone
+      field: mysql.secondaryZone
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.locationPreference.secondaryZone
+    - submodule: mysql
+      name: tier
+      field: mysql.tier
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.tier
+    - submodule: mysql
+      name: update_timeout
+      status: unsupported
+      reason: Terraform-only (Crossplane retries; no timeout or dependency settings)
+    - submodule: mysql
+      name: user_deletion_policy
+      field: mysql.userDeletionPolicy
+      status: supported
+      mrField: User.spec.forProvider.deletionPolicy
+    - submodule: mysql
+      name: user_host
+      field: mysql.userHost
+      status: supported
+      mrField: User.spec.forProvider.host
+    - submodule: mysql
+      name: user_labels
+      field: mysql.userLabels
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.userLabels
+    - submodule: mysql
+      name: user_name
+      field: mysql.userName
+      status: supported
+      mrField: User name
+    - submodule: mysql
+      name: user_password
+      status: unsupported
+      reason: 'secrets never go in an XR spec: the platform generates the password into the credentials Secret'
+    - submodule: mysql
+      name: zone
+      field: mysql.zone
+      status: supported
+      mrField: DatabaseInstance.spec.forProvider.settings.locationPreference.zone

@@ -1,0 +1,17 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Database
+metadata:
+  name: legacy
+  namespace: default
+spec:
+  name: example-legacy
+  provider: gcp
+  engine: mysql
+  engineVersion: "8.0"
+  highAvailability: false
+  gcp:
+    region: us-central1
+    mysql:
+      tier: db-n1-standard-1
+      additionalUsers:
+      - { name: readonly, host: "10.%" }

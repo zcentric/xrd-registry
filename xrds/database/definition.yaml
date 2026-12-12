@@ -1,0 +1,2356 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: databases.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Namespaced
+  names:
+    kind: Database
+    plural: databases
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - name: NAME
+      type: string
+      jsonPath: .spec.name
+    - name: PROVIDER
+      type: string
+      jsonPath: .spec.provider
+    - name: ENGINE
+      type: string
+      jsonPath: .spec.engine
+    - name: ENDPOINT
+      type: string
+      jsonPath: .status.endpoint.address
+    - name: MESSAGE
+      type: string
+      jsonPath: .status.message
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required:
+            - name
+            - provider
+            - engine
+            x-kubernetes-validations:
+            - rule: self.provider != 'aws' || has(self.aws)
+              message: spec.aws is required when provider is aws
+            - rule: self.provider != 'gcp' || has(self.gcp)
+              message: spec.gcp is required when provider is gcp
+            - rule: '!has(self.aurora) || !self.aurora || (self.provider == ''aws'' && self.engine != ''mariadb'')'
+              message: aurora is AWS only, for engine postgres or mysql
+            - rule: self.provider != 'gcp' || self.engine != 'mariadb'
+              message: engine mariadb is AWS RDS only
+            - rule: '!has(self.aws) || !has(self.aws.aurora) || (has(self.aurora) && self.aurora)'
+              message: 'aws.aurora is for aurora: true'
+            - rule: '!has(self.aws) || !has(self.aws.instance) || !has(self.aurora) || !self.aurora'
+              message: aws.instance is for an RDS instance (aurora unset or false)
+            - rule: '!has(self.gcp) || !has(self.gcp.postgresql) || self.engine == ''postgres'''
+              message: gcp.postgresql is for engine postgres
+            - rule: '!has(self.gcp) || !has(self.gcp.mysql) || self.engine == ''mysql'''
+              message: gcp.mysql is for engine mysql
+            properties:
+              name:
+                type: string
+                description: Name given to every composed resource.
+                pattern: ^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$
+                maxLength: 63
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: name is immutable
+              provider:
+                type: string
+                description: Cloud to build in.
+                enum:
+                - aws
+                - gcp
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: provider is immutable
+              tags:
+                type: object
+                description: Tags (AWS) / labels (GCP). managed-by, xr-namespace and xr-name are set by the platform.
+                additionalProperties:
+                  type: string
+                x-kubernetes-validations:
+                - rule: '!(''managed-by'' in self) && !(''xr-namespace'' in self) && !(''xr-name'' in self)'
+                  message: managed-by, xr-namespace and xr-name are platform tags and cannot be set
+              writeConnectionSecretToRef:
+                type: object
+                description: 'Secret the composition writes for apps (keys in USAGE.md). Default name: database-<metadata.name>.'
+                properties:
+                  name:
+                    type: string
+                    pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+              deletionPolicy:
+                type: string
+                description: 'Delete: deletion protection off, final snapshot / backup taken on delete. Retain (default): deletion protection
+                  on, left in the cloud. Force: deleted without a final snapshot (data loss).'
+                enum:
+                - Delete
+                - Retain
+                - Force
+              engine:
+                type: string
+                enum:
+                - postgres
+                - mysql
+                - mariadb
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: engine is immutable
+                description: 'Database engine. AWS: RDS engine (Aurora: aurora-postgresql / aurora-mysql); GCP: picks gcp.postgresql
+                  or gcp.mysql (mariadb: AWS RDS only). Immutable.'
+              aurora:
+                type: boolean
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: aurora is immutable
+                description: 'AWS only: an Aurora cluster (spec.aws.aurora) instead of an RDS instance (spec.aws.instance). postgres
+                  or mysql. Immutable. Default false.'
+              engineVersion:
+                type: string
+                description: '"MAJOR" or "MAJOR.MINOR" ("16", "16.4", "8.0"). AWS engineVersion as given; GCP databaseVersion POSTGRES_<major>
+                  / MYSQL_<major>_<minor>.'
+              storageGb:
+                type: integer
+                minimum: 5
+                description: 'Storage in GiB. AWS RDS allocatedStorage (Aurora: rejected, storage grows by itself); GCP diskSize.'
+              highAvailability:
+                type: boolean
+                description: 'A standby in another zone. AWS RDS multiAz; Aurora: at least two instances; GCP availabilityType REGIONAL.'
+              databaseName:
+                type: string
+                description: Database created with the instance. AWS dbName / databaseName; GCP dbName (module default "default").
+              username:
+                type: string
+                description: Master / default user. AWS username / masterUsername; GCP userName (module default "default").
+              port:
+                type: integer
+                minimum: 1150
+                maximum: 65535
+                description: 'AWS only (Cloud SQL ports are fixed: rejected on GCP).'
+              backupRetentionDays:
+                type: integer
+                minimum: 0
+                maximum: 35
+                description: Days of automated backups. AWS backupRetentionPeriod; GCP backups on, retainedBackups (count).
+              maintenanceWindow:
+                type: object
+                required:
+                - day
+                - startTime
+                description: Weekly one-hour maintenance window, UTC.
+                properties:
+                  day:
+                    type: string
+                    enum:
+                    - monday
+                    - tuesday
+                    - wednesday
+                    - thursday
+                    - friday
+                    - saturday
+                    - sunday
+                  startTime:
+                    type: string
+                    pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                    description: '"HH:MM"'
+              networkRef:
+                type: object
+                required:
+                - name
+                description: 'A NetworkLookup in the same namespace. AWS: a subnet group from its subnets (explicit subnetIds / subnets
+                  win), Aurora''s security group in its VPC; GCP: private IP on its network (ipConfiguration.privateNetwork).'
+                properties:
+                  name:
+                    type: string
+                  subnets:
+                    type: string
+                    enum:
+                    - database
+                    - private
+                    - intra
+                    - public
+                    description: 'AWS subnet tier. Default: the lookup''s database subnet group if it has one, else database subnets,
+                      else private.'
+              encryptionKeyRef:
+                type: object
+                required:
+                - name
+                description: A KeyLookup in this namespace whose key fills encryptionKey.<cloud> (when set, the two must be the same
+                  key). The XR waits, keeping what exists, while the lookup isn't ready.
+                properties:
+                  name:
+                    type: string
+              encryptionKey:
+                type: object
+                description: 'Customer-managed key for storage at rest, per cloud (the XR uses its own cloud''s entry), usually locked
+                  by a platform Guardrail. Keys are regional; a key in another region is rejected. AWS: kmsKeyId (+ storageEncrypted)
+                  of the instance or cluster; GCP: encryptionKeyName.'
+                properties:
+                  aws:
+                    type: string
+                    description: 'KMS key ARN (arn:aws:kms:<region>:<account>:key/<id>): aws.<instance|aurora>.kmsKeyId.'
+                  gcp:
+                    type: string
+                    description: 'Cloud KMS key (projects/<p>/locations/<region>/keyRings/<ring>/cryptoKeys/<key>): gcp.<postgresql|mysql>.encryptionKeyName.'
+              aws:
+                type: object
+                required:
+                - region
+                properties:
+                  region:
+                    type: string
+                    description: AWS region of every resource (module input region).
+                  instance:
+                    type: object
+                    properties:
+                      allocatedStorage:
+                        type: number
+                        description: 'The allocated storage in gigabytes (TF: allocated_storage)'
+                      allowMajorVersionUpgrade:
+                        type: boolean
+                        description: 'Indicates that major version upgrades are allowed. Changing this parameter does not result in
+                          an outage and the change is asynchronously applied as soon as possible Module default: false. (TF: allow_major_version_upgrade)'
+                      applyImmediately:
+                        type: boolean
+                        description: 'Specifies whether any database modifications are applied immediately, or during the next maintenance
+                          window Module default: false. (TF: apply_immediately)'
+                      autoMinorVersionUpgrade:
+                        type: boolean
+                        description: 'Indicates that minor engine upgrades will be applied automatically to the DB instance during the
+                          maintenance window Module default: true. (TF: auto_minor_version_upgrade)'
+                      availabilityZone:
+                        type: string
+                        description: 'The Availability Zone of the RDS instance (TF: availability_zone)'
+                      backupRetentionPeriod:
+                        type: number
+                        description: 'The days to retain backups for (TF: backup_retention_period)'
+                      backupWindow:
+                        type: string
+                        description: 'The daily time range (in UTC) during which automated backups are created if they are enabled.
+                          Example: ''09:46-10:16''. Must not overlap with maintenance_window (TF: backup_window)'
+                      blueGreenUpdate:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                        description: 'Enables low-downtime updates using RDS Blue/Green deployments. (TF: blue_green_update)'
+                      caCertIdentifier:
+                        type: string
+                        description: 'Specifies the identifier of the CA certificate for the DB instance (TF: ca_cert_identifier)'
+                      characterSetName:
+                        type: string
+                        description: 'The character set name to use for DB encoding in Oracle instances. This can''t be changed. See
+                          Oracle Character Sets Supported in Amazon RDS and Collations and Character Sets for Microsoft SQL Server for
+                          more information. This can only be set on creation (TF: character_set_name)'
+                      cloudwatchLogGroupClass:
+                        type: string
+                        description: 'Specified the log class of the log group. Possible values are: STANDARD or INFREQUENT_ACCESS (TF:
+                          cloudwatch_log_group_class)'
+                      cloudwatchLogGroupKmsKeyId:
+                        type: string
+                        description: 'The ARN of the KMS Key to use when encrypting log data (TF: cloudwatch_log_group_kms_key_id)'
+                      cloudwatchLogGroupRetentionInDays:
+                        type: number
+                        description: 'The number of days to retain CloudWatch logs for the DB instance Module default: 7. (TF: cloudwatch_log_group_retention_in_days)'
+                      cloudwatchLogGroupSkipDestroy:
+                        type: boolean
+                        description: 'Set to true if you do not wish the log group (and any logs it may contain) to be deleted at destroy
+                          time, and instead just remove the log group from the Terraform state (TF: cloudwatch_log_group_skip_destroy)'
+                      cloudwatchLogGroupTags:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'Additional tags for the CloudWatch log group(s) (TF: cloudwatch_log_group_tags)'
+                      copyTagsToSnapshot:
+                        type: boolean
+                        description: 'On delete, copy all Instance tags to the final snapshot Module default: true. (TF: copy_tags_to_snapshot)'
+                      createCloudwatchLogGroup:
+                        type: boolean
+                        description: 'Determines whether a CloudWatch log group is created for each `enabled_cloudwatch_logs_exports`
+                          Module default: false. (TF: create_cloudwatch_log_group)'
+                      createDbOptionGroup:
+                        type: boolean
+                        description: 'Create a database option group Module default: true. (TF: create_db_option_group)'
+                      createDbParameterGroup:
+                        type: boolean
+                        description: 'Whether to create a database parameter group Module default: true. (TF: create_db_parameter_group)'
+                      createDbSubnetGroup:
+                        type: boolean
+                        description: 'Whether to create a database subnet group Module default: false. (TF: create_db_subnet_group)'
+                      customIamInstanceProfile:
+                        type: string
+                        description: 'RDS custom iam instance profile (TF: custom_iam_instance_profile)'
+                      customerOwnedIpEnabled:
+                        type: boolean
+                        description: 'Indicates whether to enable a customer-owned IP address (CoIP) for an RDS on Outposts DB instance
+                          (TF: customer_owned_ip_enabled)'
+                      databaseInsightsMode:
+                        type: string
+                        description: 'The mode of Database Insights that is enabled for the instance. Valid values: standard, advanced
+                          (TF: database_insights_mode)'
+                      dbInstanceRoleAssociations:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'A map of DB instance supported feature name to role association ARNs. (TF: db_instance_role_associations)'
+                      dbInstanceTags:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'Additional tags for the DB instance (TF: db_instance_tags)'
+                      dbName:
+                        type: string
+                        description: 'The DB name to create. If omitted, no database is created initially (TF: db_name)'
+                      dbOptionGroupTags:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'Additional tags for the DB option group (TF: db_option_group_tags)'
+                      dbParameterGroupTags:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'Additional tags for the  DB parameter group (TF: db_parameter_group_tags)'
+                      dbSubnetGroupDescription:
+                        type: string
+                        description: 'Description of the DB subnet group to create (TF: db_subnet_group_description)'
+                      dbSubnetGroupName:
+                        type: string
+                        description: 'Name of DB subnet group. DB instance will be created in the VPC associated with the DB subnet
+                          group. If unspecified, will be created in the default VPC (TF: db_subnet_group_name)'
+                      dbSubnetGroupTags:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'Additional tags for the DB subnet group (TF: db_subnet_group_tags)'
+                      dedicatedLogVolume:
+                        type: boolean
+                        description: 'Use a dedicated log volume (DLV) for the DB instance. Requires Provisioned IOPS. Module default:
+                          false. (TF: dedicated_log_volume)'
+                      deleteAutomatedBackups:
+                        type: boolean
+                        description: 'Specifies whether to remove automated backups immediately after the DB instance is deleted Module
+                          default: true. (TF: delete_automated_backups)'
+                      deletionProtection:
+                        type: boolean
+                        description: 'The database can''t be deleted when this value is set to true Module default: false. (TF: deletion_protection)'
+                      domain:
+                        type: string
+                        description: 'The ID of the Directory Service Active Directory domain to create the instance in (TF: domain)'
+                      domainAuthSecretArn:
+                        type: string
+                        description: '(Optional, but required if domain_fqdn is provided) The ARN for the Secrets Manager secret with
+                          the self managed Active Directory credentials for the user joining the domain. Conflicts with domain and domain_iam_role_name.
+                          (TF: domain_auth_secret_arn)'
+                      domainDnsIps:
+                        type: array
+                        items:
+                          type: string
+                        description: '(Optional, but required if domain_fqdn is provided) The IPv4 DNS IP addresses of your primary
+                          and secondary self managed Active Directory domain controllers. Two IP addresses must be provided. If there
+                          isn''t a secondary domain controller, use the IP address of the primary domain controller for both entries
+                          in the list. Conflicts with domain and domain_iam_role_name. (TF: domain_dns_ips)'
+                      domainFqdn:
+                        type: string
+                        description: 'The fully qualified domain name (FQDN) of the self managed Active Directory domain. Conflicts
+                          with domain and domain_iam_role_name. (TF: domain_fqdn)'
+                      domainIamRoleName:
+                        type: string
+                        description: '(Required if domain is provided) The name of the IAM role to be used when making API calls to
+                          the Directory Service (TF: domain_iam_role_name)'
+                      domainOu:
+                        type: string
+                        description: '(Optional, but required if domain_fqdn is provided) The self managed Active Directory organizational
+                          unit for your DB instance to join. Conflicts with domain and domain_iam_role_name. (TF: domain_ou)'
+                      enabledCloudwatchLogsExports:
+                        type: array
+                        items:
+                          type: string
+                        description: 'List of log types to enable for exporting to CloudWatch logs. If omitted, no logs will be exported.
+                          Valid values (depending on engine): alert, audit, error, general, listener, slowquery, trace, postgresql (PostgreSQL),
+                          upgrade (PostgreSQL) (TF: enabled_cloudwatch_logs_exports)'
+                      engine:
+                        type: string
+                        description: 'The database engine to use (TF: engine)'
+                      engineLifecycleSupport:
+                        type: string
+                        description: 'The life cycle type for this DB instance. This setting applies only to RDS for MySQL and RDS for
+                          PostgreSQL. Valid values are `open-source-rds-extended-support`, `open-source-rds-extended-support-disabled`.
+                          Default value is `open-source-rds-extended-support`. (TF: engine_lifecycle_support)'
+                      engineVersion:
+                        type: string
+                        description: 'The engine version to use (TF: engine_version)'
+                      family:
+                        type: string
+                        description: 'The family of the DB parameter group (TF: family)'
+                      finalSnapshotIdentifierPrefix:
+                        type: string
+                        description: 'The name which is prefixed to the final snapshot on cluster destroy Module default: "final". (TF:
+                          final_snapshot_identifier_prefix)'
+                      iamDatabaseAuthenticationEnabled:
+                        type: boolean
+                        description: 'Specifies whether or not the mappings of AWS Identity and Access Management (IAM) accounts to
+                          database accounts are enabled Module default: false. (TF: iam_database_authentication_enabled)'
+                      instanceClass:
+                        type: string
+                        description: 'The instance type of the RDS instance (TF: instance_class)'
+                      iops:
+                        type: number
+                        description: 'The amount of provisioned IOPS. Setting this implies a storage_type of ''io1'' or `gp3`. See `notes`
+                          for limitations regarding this variable for `gp3` (TF: iops)'
+                      kmsKeyId:
+                        type: string
+                        description: 'The ARN for the KMS encryption key. If creating an encrypted replica, set this to the destination
+                          KMS ARN. If storage_encrypted is set to true and kms_key_id is not specified the default KMS key created in
+                          your account will be used. Be sure to use the full ARN, not a key alias. (TF: kms_key_id)'
+                      licenseModel:
+                        type: string
+                        description: 'License model information for this DB instance. Optional, but required for some DB engines, i.e.
+                          Oracle SE1 (TF: license_model)'
+                      maintenanceWindow:
+                        type: string
+                        description: 'The window to perform maintenance in. Syntax: ''ddd:hh24:mi-ddd:hh24:mi''. Eg: ''Mon:00:00-Mon:03:00''
+                          (TF: maintenance_window)'
+                      majorEngineVersion:
+                        type: string
+                        description: 'Specifies the major version of the engine that this option group should be associated with (TF:
+                          major_engine_version)'
+                      manageMasterUserPassword:
+                        type: boolean
+                        description: 'Set to true to allow RDS to manage the master user password in Secrets Manager Module default:
+                          true. (TF: manage_master_user_password)'
+                      manageMasterUserPasswordRotation:
+                        type: boolean
+                        description: 'Whether to manage the master user password rotation. By default, false on creation, rotation is
+                          managed by RDS. There is not currently a way to disable this on initial creation even when set to false. Setting
+                          this value to false after previously having been set to true will disable automatic rotation. Module default:
+                          false. (TF: manage_master_user_password_rotation)'
+                      masterUserPasswordRotateImmediately:
+                        type: boolean
+                        description: 'Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window.
+                          (TF: master_user_password_rotate_immediately)'
+                      masterUserPasswordRotationAutomaticallyAfterDays:
+                        type: number
+                        description: 'Specifies the number of days between automatic scheduled rotations of the secret. Either automatically_after_days
+                          or schedule_expression must be specified. (TF: master_user_password_rotation_automatically_after_days)'
+                      masterUserPasswordRotationDuration:
+                        type: string
+                        description: 'The length of the rotation window in hours. For example, 3h for a three hour window. (TF: master_user_password_rotation_duration)'
+                      masterUserPasswordRotationScheduleExpression:
+                        type: string
+                        description: 'A cron() or rate() expression that defines the schedule for rotating your secret. Either automatically_after_days
+                          or schedule_expression must be specified. (TF: master_user_password_rotation_schedule_expression)'
+                      masterUserSecretKmsKeyId:
+                        type: string
+                        description: "The key ARN, key ID, alias ARN or alias name for the KMS key to encrypt the master user password\
+                          \ secret in Secrets Manager.\n  If not specified, the default KMS key for your Amazon Web Services account\
+                          \ is used. (TF: master_user_secret_kms_key_id)"
+                      maxAllocatedStorage:
+                        type: number
+                        description: 'Specifies the value for Storage Autoscaling Module default: 0. (TF: max_allocated_storage)'
+                      monitoringInterval:
+                        type: number
+                        description: 'The interval, in seconds, between points when Enhanced Monitoring metrics are collected for the
+                          DB instance. To disable collecting Enhanced Monitoring metrics, specify 0. The default is 0. Valid Values:
+                          0, 1, 5, 10, 15, 30, 60 Module default: 0. (TF: monitoring_interval)'
+                      monitoringRoleArn:
+                        type: string
+                        description: 'The ARN for the IAM role that permits RDS to send enhanced monitoring metrics to CloudWatch Logs.
+                          Must be specified if monitoring_interval is non-zero (TF: monitoring_role_arn)'
+                      multiAz:
+                        type: boolean
+                        description: 'Specifies if the RDS instance is multi-AZ Module default: false. (TF: multi_az)'
+                      ncharCharacterSetName:
+                        type: string
+                        description: 'The national character set is used in the NCHAR, NVARCHAR2, and NCLOB data types for Oracle instances.
+                          This can''t be changed. (TF: nchar_character_set_name)'
+                      networkType:
+                        type: string
+                        description: 'The type of network stack to use (TF: network_type)'
+                      optionGroupDescription:
+                        type: string
+                        description: 'The description of the option group (TF: option_group_description)'
+                      optionGroupName:
+                        type: string
+                        description: 'Name of the option group (TF: option_group_name)'
+                      optionGroupSkipDestroy:
+                        type: boolean
+                        description: 'Set to true if you do not wish the option group to be deleted at destroy time, and instead just
+                          remove the option group from the Terraform state (TF: option_group_skip_destroy)'
+                      options:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            optionName:
+                              type: string
+                            port:
+                              type: number
+                            version:
+                              type: string
+                            dbSecurityGroupMemberships:
+                              type: array
+                              items:
+                                type: string
+                            vpcSecurityGroupMemberships:
+                              type: array
+                              items:
+                                type: string
+                            optionSettings:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  name:
+                                    type: string
+                                  value:
+                                    type: string
+                                required:
+                                - name
+                                - value
+                          required:
+                          - optionName
+                        description: 'A list of Options to apply (TF: options)'
+                      parameterGroupDescription:
+                        type: string
+                        description: 'Description of the DB parameter group to create (TF: parameter_group_description)'
+                      parameterGroupName:
+                        type: string
+                        description: 'Name of the DB parameter group to associate or create (TF: parameter_group_name)'
+                      parameterGroupSkipDestroy:
+                        type: boolean
+                        description: 'Set to true if you do not wish the parameter group to be deleted at destroy time, and instead
+                          just remove the parameter group from the Terraform state (TF: parameter_group_skip_destroy)'
+                      parameters:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            value:
+                              type: string
+                            applyMethod:
+                              type: string
+                          required:
+                          - name
+                          - value
+                        description: 'A list of DB parameters (map) to apply (TF: parameters)'
+                      performanceInsightsEnabled:
+                        type: boolean
+                        description: 'Specifies whether Performance Insights are enabled Module default: false. (TF: performance_insights_enabled)'
+                      performanceInsightsKmsKeyId:
+                        type: string
+                        description: 'The ARN for the KMS key to encrypt Performance Insights data (TF: performance_insights_kms_key_id)'
+                      performanceInsightsRetentionPeriod:
+                        type: number
+                        description: 'The amount of time in days to retain Performance Insights data. Valid values are `7`, `731` (2
+                          years) or a multiple of `31` Module default: 7. (TF: performance_insights_retention_period)'
+                      port:
+                        type: string
+                        description: 'The port on which the DB accepts connections (TF: port)'
+                      publiclyAccessible:
+                        type: boolean
+                        description: 'Bool to control if instance is publicly accessible Module default: false. (TF: publicly_accessible)'
+                      replicaMode:
+                        type: string
+                        description: 'Specifies whether the replica is in either mounted or open-read-only mode. This attribute is only
+                          supported by Oracle instances. Oracle replicas operate in open-read-only mode unless otherwise specified (TF:
+                          replica_mode)'
+                      replicateSourceDb:
+                        type: string
+                        description: 'Specifies that this resource is a Replicate database, and to use this value as the source database.
+                          This correlates to the identifier of another Amazon RDS Database to replicate (TF: replicate_source_db)'
+                      restoreToPointInTime:
+                        type: object
+                        properties:
+                          restoreTime:
+                            type: string
+                          sourceDbInstanceAutomatedBackupsArn:
+                            type: string
+                          sourceDbInstanceIdentifier:
+                            type: string
+                          sourceDbiResourceId:
+                            type: string
+                          useLatestRestorableTime:
+                            type: boolean
+                        description: 'Restore to a point in time (MySQL is NOT supported) (TF: restore_to_point_in_time)'
+                      s3Import:
+                        type: object
+                        properties:
+                          sourceEngineVersion:
+                            type: string
+                          bucketName:
+                            type: string
+                          bucketPrefix:
+                            type: string
+                          ingestionRole:
+                            type: string
+                        required:
+                        - sourceEngineVersion
+                        - bucketName
+                        - ingestionRole
+                        description: 'Restore from a Percona Xtrabackup in S3 (only MySQL is supported) (TF: s3_import)'
+                      skipFinalSnapshot:
+                        type: boolean
+                        description: 'Determines whether a final DB snapshot is created before the DB instance is deleted. If true is
+                          specified, no DBSnapshot is created. If false is specified, a DB snapshot is created before the DB instance
+                          is deleted Module default: false. (TF: skip_final_snapshot)'
+                      snapshotIdentifier:
+                        type: string
+                        description: 'Specifies whether or not to create this database from a snapshot. This correlates to the snapshot
+                          ID you''d find in the RDS console, e.g: rds:production-2015-06-26-06-05 (TF: snapshot_identifier)'
+                      storageEncrypted:
+                        type: boolean
+                        description: 'Specifies whether the DB instance is encrypted Module default: true. (TF: storage_encrypted)'
+                      storageThroughput:
+                        type: number
+                        description: 'Storage throughput value for the DB instance. See `notes` for limitations regarding this variable
+                          for `gp3` (TF: storage_throughput)'
+                      storageType:
+                        type: string
+                        description: 'One of ''standard'' (magnetic), ''gp2'' (general purpose SSD), ''gp3'' (new generation of general
+                          purpose SSD), or ''io1'' (provisioned IOPS SSD). The default is ''io1'' if iops is specified, ''gp2'' if not.
+                          If you specify ''io1'' or ''gp3'' , you must also include a value for the ''iops'' parameter (TF: storage_type)'
+                      subnetIds:
+                        type: array
+                        items:
+                          type: string
+                        description: 'A list of VPC subnet IDs (TF: subnet_ids)'
+                      timezone:
+                        type: string
+                        description: 'Time zone of the DB instance. timezone is currently only supported by Microsoft SQL Server. The
+                          timezone can only be set on creation. See MSSQL User Guide for more information (TF: timezone)'
+                      upgradeStorageConfig:
+                        type: boolean
+                        description: 'Whether to upgrade the storage file system configuration on the read replica. Can only be set
+                          with replicate_source_db. (TF: upgrade_storage_config)'
+                      username:
+                        type: string
+                        description: 'Username for the master DB user (TF: username)'
+                      vpcSecurityGroupIds:
+                        type: array
+                        items:
+                          type: string
+                        description: 'List of VPC security groups to associate (TF: vpc_security_group_ids)'
+                    description: 'RDS instance: every input of terraform-aws-modules/rds/aws 7.2.2.'
+                  aurora:
+                    type: object
+                    properties:
+                      allocatedStorage:
+                        type: number
+                        description: 'The amount of storage in gibibytes (GiB) to allocate to each DB instance in the Multi-AZ DB cluster.
+                          (This setting is required to create a Multi-AZ DB cluster) (TF: allocated_storage)'
+                      allowMajorVersionUpgrade:
+                        type: boolean
+                        description: 'Enable to allow major engine version upgrades when changing engine versions. Defaults to `false`
+                          Module default: false. (TF: allow_major_version_upgrade)'
+                      applyImmediately:
+                        type: boolean
+                        description: 'Specifies whether any cluster modifications are applied immediately, or during the next maintenance
+                          window. Default is `false` (TF: apply_immediately)'
+                      autoMinorVersionUpgrade:
+                        type: boolean
+                        description: 'Whether to apply minor engine upgrades automatically to the DB cluster during the maintenance
+                          window. Defaults to `true` (TF: auto_minor_version_upgrade)'
+                      autoscalingEnabled:
+                        type: boolean
+                        description: 'Determines whether autoscaling of the cluster read replicas is enabled Module default: false.
+                          (TF: autoscaling_enabled)'
+                      autoscalingMaxCapacity:
+                        type: number
+                        description: 'Maximum number of read replicas permitted when autoscaling is enabled Module default: 2. (TF:
+                          autoscaling_max_capacity)'
+                      autoscalingMinCapacity:
+                        type: number
+                        description: 'Minimum number of read replicas permitted when autoscaling is enabled Module default: 0. (TF:
+                          autoscaling_min_capacity)'
+                      autoscalingPolicyName:
+                        type: string
+                        description: 'Autoscaling policy name Module default: "target-metric". (TF: autoscaling_policy_name)'
+                      autoscalingScaleInCooldown:
+                        type: number
+                        description: 'Cooldown in seconds before allowing further scaling operations after a scale in Module default:
+                          300. (TF: autoscaling_scale_in_cooldown)'
+                      autoscalingScaleOutCooldown:
+                        type: number
+                        description: 'Cooldown in seconds before allowing further scaling operations after a scale out Module default:
+                          300. (TF: autoscaling_scale_out_cooldown)'
+                      autoscalingTargetConnections:
+                        type: number
+                        description: 'Average number of connections threshold which will initiate autoscaling. Default value is 70%
+                          of db.r4/r5/r6g.large''s default max_connections Module default: 700. (TF: autoscaling_target_connections)'
+                      autoscalingTargetCpu:
+                        type: number
+                        description: 'CPU threshold which will initiate autoscaling Module default: 70. (TF: autoscaling_target_cpu)'
+                      availabilityZones:
+                        type: array
+                        items:
+                          type: string
+                        description: 'List of EC2 Availability Zones for the DB cluster storage where DB cluster instances can be created.
+                          RDS automatically assigns 3 AZs if less than 3 AZs are configured, which will show as a difference requiring
+                          resource recreation next Terraform apply (TF: availability_zones)'
+                      backtrackWindow:
+                        type: number
+                        description: 'The target backtrack window, in seconds. Only available for `aurora` engine currently. To disable
+                          backtracking, set this value to 0. Must be between 0 and 259200 (72 hours) (TF: backtrack_window)'
+                      backupRetentionPeriod:
+                        type: number
+                        description: 'The days to retain backups for (TF: backup_retention_period)'
+                      cloudwatchLogGroupClass:
+                        type: string
+                        description: 'Specified the log class of the log group. Possible values are: STANDARD or INFREQUENT_ACCESS (TF:
+                          cloudwatch_log_group_class)'
+                      cloudwatchLogGroupKmsKeyId:
+                        type: string
+                        description: 'The ARN of the KMS Key to use when encrypting log data (TF: cloudwatch_log_group_kms_key_id)'
+                      cloudwatchLogGroupRetentionInDays:
+                        type: number
+                        description: 'The number of days to retain CloudWatch logs for the DB instance Module default: 7. (TF: cloudwatch_log_group_retention_in_days)'
+                      cloudwatchLogGroupSkipDestroy:
+                        type: boolean
+                        description: 'Set to true if you do not wish the log group (and any logs it may contain) to be deleted at destroy
+                          time, and instead just remove the log group from the Terraform state (TF: cloudwatch_log_group_skip_destroy)'
+                      cloudwatchLogGroupTags:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'Additional tags for the CloudWatch log group(s) (TF: cloudwatch_log_group_tags)'
+                      clusterActivityStream:
+                        type: object
+                        properties:
+                          includeAuditFields:
+                            type: boolean
+                            description: 'Default: false.'
+                          kmsKeyId:
+                            type: string
+                          mode:
+                            type: string
+                        required:
+                        - kmsKeyId
+                        - mode
+                        description: 'Map of arguments for the created DB cluster activity stream (TF: cluster_activity_stream)'
+                      clusterCaCertIdentifier:
+                        type: string
+                        description: 'The CA certificate identifier to use for the DB cluster''s server certificate. Currently only
+                          supported for multi-az DB clusters (TF: cluster_ca_cert_identifier)'
+                      clusterDbInstanceParameterGroupName:
+                        type: string
+                        description: 'Instance parameter group to associate with all instances of the DB cluster. The `cluster_db_instance_parameter_group_name`
+                          is only valid in combination with `allow_major_version_upgrade` (TF: cluster_db_instance_parameter_group_name)'
+                      clusterInstanceClass:
+                        type: string
+                        description: 'The compute and memory capacity of each DB instance in the Multi-AZ DB cluster (not all DB instance
+                          classes are available in all AWS Regions, or for all database engines) (TF: cluster_instance_class)'
+                      clusterMembers:
+                        type: array
+                        items:
+                          type: string
+                        description: 'List of RDS Instances that are a part of this cluster (TF: cluster_members)'
+                      clusterMonitoringInterval:
+                        type: number
+                        description: 'Interval, in seconds, between points when Enhanced Monitoring metrics are collected for the DB
+                          cluster. To turn off collecting Enhanced Monitoring metrics, specify 0. Valid Values: 0, 1, 5, 10, 15, 30,
+                          60 Module default: 0. (TF: cluster_monitoring_interval)'
+                      clusterParameterGroup:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                          useNamePrefix:
+                            type: boolean
+                            description: 'Default: true.'
+                          description:
+                            type: string
+                          family:
+                            type: string
+                          parameters:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                name:
+                                  type: string
+                                value:
+                                  type: string
+                                applyMethod:
+                                  type: string
+                                  description: 'Default: "immediate".'
+                              required:
+                              - name
+                              - value
+                        required:
+                        - family
+                        description: 'Map of nested arguments for the created DB cluster parameter group (TF: cluster_parameter_group)'
+                      clusterParameterGroupName:
+                        type: string
+                        description: 'The name of an existing DB cluster parameter group. Required when `cluster_parameter_group` is
+                          not provided (`null`) (TF: cluster_parameter_group_name)'
+                      clusterPerformanceInsightsEnabled:
+                        type: boolean
+                        description: 'Enables Performance Insights for the RDS Cluster (TF: cluster_performance_insights_enabled)'
+                      clusterPerformanceInsightsKmsKeyId:
+                        type: string
+                        description: 'Specifies the KMS Key ID to encrypt Performance Insights data. If not specified, the default RDS
+                          KMS key will be used (aws/rds) (TF: cluster_performance_insights_kms_key_id)'
+                      clusterPerformanceInsightsRetentionPeriod:
+                        type: number
+                        description: 'Specifies the amount of time to retain performance insights data for. Defaults to 7 days if Performance
+                          Insights are enabled. Valid values are 7, month * 31 (where month is a number of months from 1-23), and 731
+                          (TF: cluster_performance_insights_retention_period)'
+                      clusterScalabilityType:
+                        type: string
+                        description: 'Specifies the scalability mode of the Aurora DB cluster. When set to limitless, the cluster operates
+                          as an Aurora Limitless Database. When set to standard (the default), the cluster uses normal DB instance creation.
+                          Valid values: limitless, standard (TF: cluster_scalability_type)'
+                      clusterTags:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'A map of tags to add to only the cluster. Used for AWS Instance Scheduler tagging (TF: cluster_tags)'
+                      copyTagsToSnapshot:
+                        type: boolean
+                        description: 'Copy all Cluster `tags` to snapshots Module default: true. (TF: copy_tags_to_snapshot)'
+                      createCloudwatchLogGroup:
+                        type: boolean
+                        description: 'Determines whether a CloudWatch log group is created for each `enabled_cloudwatch_logs_exports`
+                          Module default: false. (TF: create_cloudwatch_log_group)'
+                      createDbSubnetGroup:
+                        type: boolean
+                        description: 'Determines whether to create the database subnet group or use existing Module default: false.
+                          (TF: create_db_subnet_group)'
+                      createSecurityGroup:
+                        type: boolean
+                        description: 'Determines whether to create security group for RDS cluster Module default: true. (TF: create_security_group)'
+                      databaseInsightsMode:
+                        type: string
+                        description: 'The mode of Database Insights to enable for the DB cluster. Valid values: standard, advanced (TF:
+                          database_insights_mode)'
+                      databaseName:
+                        type: string
+                        description: 'Name for an automatically created database on cluster creation (TF: database_name)'
+                      dbParameterGroup:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                          useNamePrefix:
+                            type: boolean
+                            description: 'Default: true.'
+                          description:
+                            type: string
+                          family:
+                            type: string
+                          parameters:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                name:
+                                  type: string
+                                value:
+                                  type: string
+                                applyMethod:
+                                  type: string
+                                  description: 'Default: "immediate".'
+                              required:
+                              - name
+                              - value
+                        required:
+                        - family
+                        description: 'Map of nested arguments for the created DB parameter group (TF: db_parameter_group)'
+                      dbSubnetGroupName:
+                        type: string
+                        description: 'The name of the subnet group name (existing or created) (TF: db_subnet_group_name)'
+                      deleteAutomatedBackups:
+                        type: boolean
+                        description: 'Specifies whether to remove automated backups immediately after the DB cluster is deleted (TF:
+                          delete_automated_backups)'
+                      deletionProtection:
+                        type: boolean
+                        description: 'If the DB instance should have deletion protection enabled. The database can''t be deleted when
+                          this value is set to `true`. The default is `false` (TF: deletion_protection)'
+                      domain:
+                        type: string
+                        description: 'The ID of the Directory Service Active Directory domain to create the instance in (TF: domain)'
+                      domainIamRoleName:
+                        type: string
+                        description: '(Required if domain is provided) The name of the IAM role to be used when making API calls to
+                          the Directory Service (TF: domain_iam_role_name)'
+                      enableGlobalWriteForwarding:
+                        type: boolean
+                        description: 'Whether cluster should forward writes to an associated global cluster. Applied to secondary clusters
+                          to enable them to forward writes to an `aws_rds_global_cluster`''s primary cluster (TF: enable_global_write_forwarding)'
+                      enableHttpEndpoint:
+                        type: boolean
+                        description: 'Enable HTTP endpoint (data API). Only valid when engine_mode is set to `serverless` (TF: enable_http_endpoint)'
+                      enableLocalWriteForwarding:
+                        type: boolean
+                        description: 'Whether read replicas can forward write operations to the writer DB instance in the DB cluster.
+                          By default, write operations aren''t allowed on reader DB instances (TF: enable_local_write_forwarding)'
+                      enabledCloudwatchLogsExports:
+                        type: array
+                        items:
+                          type: string
+                        description: 'Set of log types to export to cloudwatch. If omitted, no logs will be exported. The following
+                          log types are supported: `audit`, `error`, `general`, `slowquery`, `postgresql` (TF: enabled_cloudwatch_logs_exports)'
+                      endpoints:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          properties:
+                            identifier:
+                              type: string
+                            type:
+                              type: string
+                            excludedMembers:
+                              type: array
+                              items:
+                                type: string
+                            staticMembers:
+                              type: array
+                              items:
+                                type: string
+                            tags:
+                              type: object
+                              additionalProperties:
+                                type: string
+                              description: 'Default: {}.'
+                          required:
+                          - identifier
+                          - type
+                        description: 'Map of additional cluster endpoints and their attributes to be created (TF: endpoints)'
+                      engine:
+                        type: string
+                        description: 'The name of the database engine to be used for this DB cluster. Defaults to `aurora`. Valid Values:
+                          `aurora`, `aurora-mysql`, `aurora-postgresql` (TF: engine)'
+                      engineLifecycleSupport:
+                        type: string
+                        description: 'The life cycle type for this DB instance. This setting is valid for cluster types Aurora DB clusters
+                          and Multi-AZ DB clusters. Valid values are `open-source-rds-extended-support`, `open-source-rds-extended-support-disabled`.
+                          Default value is `open-source-rds-extended-support` (TF: engine_lifecycle_support)'
+                      engineMode:
+                        type: string
+                        description: 'The database engine mode. Valid values: `global`, `multimaster`, `parallelquery`, `provisioned`,
+                          `serverless`. Defaults to: `provisioned` Module default: "provisioned". (TF: engine_mode)'
+                      engineVersion:
+                        type: string
+                        description: 'The database engine version. Updating this argument results in an outage (TF: engine_version)'
+                      finalSnapshotIdentifier:
+                        type: string
+                        description: 'The name of your final DB snapshot when this DB cluster is deleted. If omitted, no final snapshot
+                          will be made (TF: final_snapshot_identifier)'
+                      globalClusterIdentifier:
+                        type: string
+                        description: 'The global cluster identifier specified on `aws_rds_global_cluster` (TF: global_cluster_identifier)'
+                      iamDatabaseAuthenticationEnabled:
+                        type: boolean
+                        description: 'Specifies whether or not mappings of AWS Identity and Access Management (IAM) accounts to database
+                          accounts is enabled (TF: iam_database_authentication_enabled)'
+                      instances:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          properties:
+                            applyImmediately:
+                              type: boolean
+                            autoMinorVersionUpgrade:
+                              type: boolean
+                            availabilityZone:
+                              type: string
+                            caCertIdentifier:
+                              type: string
+                            copyTagsToSnapshot:
+                              type: boolean
+                              description: 'Default: true.'
+                            customIamInstanceProfile:
+                              type: string
+                            dbParameterGroupName:
+                              type: string
+                            dbSubnetGroupName:
+                              type: string
+                            identifier:
+                              type: string
+                            identifierPrefix:
+                              type: string
+                            instanceClass:
+                              type: string
+                            monitoringInterval:
+                              type: number
+                            monitoringRoleArn:
+                              type: string
+                            performanceInsightsEnabled:
+                              type: boolean
+                            performanceInsightsKmsKeyId:
+                              type: string
+                            performanceInsightsRetentionPeriod:
+                              type: number
+                            preferredMaintenanceWindow:
+                              type: string
+                            promotionTier:
+                              type: number
+                            publiclyAccessible:
+                              type: boolean
+                            tags:
+                              type: object
+                              additionalProperties:
+                                type: string
+                              description: 'Default: {}.'
+                        description: 'Map of cluster instances and any specific/overriding attributes to be created (TF: instances)'
+                      iops:
+                        type: number
+                        description: 'The amount of Provisioned IOPS (input/output operations per second) to be initially allocated
+                          for each DB instance in the Multi-AZ DB cluster (TF: iops)'
+                      isPrimaryCluster:
+                        type: boolean
+                        description: 'Determines whether cluster is primary cluster with writer instance (set to `false` for global
+                          cluster and replica clusters) Module default: true. (TF: is_primary_cluster)'
+                      kmsKeyId:
+                        type: string
+                        description: 'The ARN for the KMS encryption key. When specifying `kms_key_id`, `storage_encrypted` needs to
+                          be set to `true` (TF: kms_key_id)'
+                      manageMasterUserPassword:
+                        type: boolean
+                        description: 'Set to true to allow RDS to manage the master user password in Secrets Manager. Cannot be set
+                          if `master_password_wo` is provided Module default: true. (TF: manage_master_user_password)'
+                      manageMasterUserPasswordRotation:
+                        type: boolean
+                        description: 'Whether to manage the master user password rotation. By default, false on creation, rotation is
+                          managed by RDS. There is not currently a way to disable this on initial creation even when set to false. Setting
+                          this value to false after previously having been set to true will disable automatic rotation Module default:
+                          false. (TF: manage_master_user_password_rotation)'
+                      masterUserPasswordRotateImmediately:
+                        type: boolean
+                        description: 'Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window
+                          (TF: master_user_password_rotate_immediately)'
+                      masterUserPasswordRotationAutomaticallyAfterDays:
+                        type: number
+                        description: 'Specifies the number of days between automatic scheduled rotations of the secret. Either `master_user_password_rotation_automatically_after_days`
+                          or `master_user_password_rotation_schedule_expression` must be specified (TF: master_user_password_rotation_automatically_after_days)'
+                      masterUserPasswordRotationDuration:
+                        type: string
+                        description: 'The length of the rotation window in hours. For example, 3h for a three hour window (TF: master_user_password_rotation_duration)'
+                      masterUserPasswordRotationScheduleExpression:
+                        type: string
+                        description: 'A cron() or rate() expression that defines the schedule for rotating your secret. Either `master_user_password_rotation_automatically_after_days`
+                          or `master_user_password_rotation_schedule_expression` must be specified (TF: master_user_password_rotation_schedule_expression)'
+                      masterUserSecretKmsKeyId:
+                        type: string
+                        description: 'The Amazon Web Services KMS key identifier is the key ARN, key ID, alias ARN, or alias name for
+                          the KMS key (TF: master_user_secret_kms_key_id)'
+                      masterUsername:
+                        type: string
+                        description: 'Username for the master DB user. Required unless `snapshot_identifier` or `replication_source_identifier`
+                          is provided or unless a `global_cluster_identifier` is provided when the cluster is the secondary cluster
+                          of a global database (TF: master_username)'
+                      monitoringRoleArn:
+                        type: string
+                        description: 'IAM role used by RDS to send enhanced monitoring metrics to CloudWatch (TF: monitoring_role_arn)'
+                      networkType:
+                        type: string
+                        description: 'The type of network stack to use (IPV4 or DUAL) (TF: network_type)'
+                      port:
+                        type: string
+                        description: 'The port on which the DB accepts connections (TF: port)'
+                      predefinedMetricType:
+                        type: string
+                        description: 'The metric type to scale on. Valid values are `RDSReaderAverageCPUUtilization` and `RDSReaderAverageDatabaseConnections`
+                          Module default: "RDSReaderAverageCPUUtilization". (TF: predefined_metric_type)'
+                      preferredBackupWindow:
+                        type: string
+                        description: 'Daily time range during which automated backups are created if automated backups are enabled using
+                          the BackupRetentionPeriod parameter.Time in UTC. Default: A 30-minute window selected at random from an 8-hour
+                          block of time per region, e.g. `04:00-09:00` (TF: preferred_backup_window)'
+                      preferredMaintenanceWindow:
+                        type: string
+                        description: 'Weekly time range during which system maintenance can occur, in (UTC) e.g., `wed:04:00-wed:04:30`
+                          (TF: preferred_maintenance_window)'
+                      replicationSourceIdentifier:
+                        type: string
+                        description: 'ARN of a source DB cluster or DB instance if this DB cluster is to be created as a Read Replica
+                          (TF: replication_source_identifier)'
+                      restoreToPointInTime:
+                        type: object
+                        properties:
+                          restoreToTime:
+                            type: string
+                          restoreType:
+                            type: string
+                          sourceClusterIdentifier:
+                            type: string
+                          sourceClusterResourceId:
+                            type: string
+                          useLatestRestorableTime:
+                            type: boolean
+                        description: 'Map of nested attributes for cloning Aurora cluster (TF: restore_to_point_in_time)'
+                      roleAssociations:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          properties:
+                            featureName:
+                              type: string
+                            roleArn:
+                              type: string
+                          required:
+                          - roleArn
+                        description: 'Map of IAM roles and supported feature names to associate with the cluster (TF: role_associations)'
+                      s3Import:
+                        type: object
+                        properties:
+                          bucketName:
+                            type: string
+                          bucketPrefix:
+                            type: string
+                          ingestionRole:
+                            type: string
+                          sourceEngineVersion:
+                            type: string
+                        required:
+                        - bucketName
+                        - ingestionRole
+                        - sourceEngineVersion
+                        description: 'Configuration map used to restore from a Percona Xtrabackup in S3 (only MySQL is supported) (TF:
+                          s3_import)'
+                      scalingConfiguration:
+                        type: object
+                        properties:
+                          autoPause:
+                            type: boolean
+                          maxCapacity:
+                            type: number
+                          minCapacity:
+                            type: number
+                          secondsBeforeTimeout:
+                            type: number
+                          secondsUntilAutoPause:
+                            type: number
+                          timeoutAction:
+                            type: string
+                        description: 'Map of nested attributes with scaling properties. Only valid when `engine_mode` is set to `serverless`
+                          (TF: scaling_configuration)'
+                      securityGroupDescription:
+                        type: string
+                        description: 'The description of the security group. If value is set to empty string it will contain cluster
+                          name in the description (TF: security_group_description)'
+                      securityGroupEgressRules:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            cidrIpv4:
+                              type: string
+                            cidrIpv6:
+                              type: string
+                            description:
+                              type: string
+                            fromPort:
+                              type: number
+                            ipProtocol:
+                              type: string
+                              description: 'Default: "tcp".'
+                            prefixListId:
+                              type: string
+                            referencedSecurityGroupId:
+                              type: string
+                            region:
+                              type: string
+                            tags:
+                              type: object
+                              additionalProperties:
+                                type: string
+                              description: 'Default: {}.'
+                            toPort:
+                              type: number
+                        description: 'Map of security group egress rules to add to the security group created (TF: security_group_egress_rules)'
+                      securityGroupIngressRules:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            cidrIpv4:
+                              type: string
+                            cidrIpv6:
+                              type: string
+                            description:
+                              type: string
+                            fromPort:
+                              type: number
+                            ipProtocol:
+                              type: string
+                              description: 'Default: "tcp".'
+                            prefixListId:
+                              type: string
+                            referencedSecurityGroupId:
+                              type: string
+                            region:
+                              type: string
+                            tags:
+                              type: object
+                              additionalProperties:
+                                type: string
+                              description: 'Default: {}.'
+                            toPort:
+                              type: number
+                        description: 'Map of security group ingress rules to add to the security group created (TF: security_group_ingress_rules)'
+                      securityGroupName:
+                        type: string
+                        description: 'The security group name. Default value is (`var.name`) (TF: security_group_name)'
+                      securityGroupTags:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'Additional tags for the security group (TF: security_group_tags)'
+                      serverlessv2ScalingConfiguration:
+                        type: object
+                        properties:
+                          maxCapacity:
+                            type: number
+                          minCapacity:
+                            type: number
+                          secondsUntilAutoPause:
+                            type: number
+                        required:
+                        - maxCapacity
+                        description: 'Map of nested attributes with serverless v2 scaling properties. Only valid when `engine_mode`
+                          is set to `provisioned` (TF: serverlessv2_scaling_configuration)'
+                      skipFinalSnapshot:
+                        type: boolean
+                        description: 'Determines whether a final snapshot is created before the cluster is deleted. If true is specified,
+                          no snapshot is created Module default: false. (TF: skip_final_snapshot)'
+                      snapshotIdentifier:
+                        type: string
+                        description: 'Specifies whether or not to create this cluster from a snapshot. You can use either the name or
+                          ARN when specifying a DB cluster snapshot, or the ARN when specifying a DB snapshot (TF: snapshot_identifier)'
+                      sourceRegion:
+                        type: string
+                        description: 'The source region for an encrypted replica DB cluster (TF: source_region)'
+                      storageEncrypted:
+                        type: boolean
+                        description: 'Specifies whether the DB cluster is encrypted. The default is `true` Module default: true. (TF:
+                          storage_encrypted)'
+                      storageType:
+                        type: string
+                        description: 'Determines the storage type for the DB cluster. Optional for Single-AZ, required for Multi-AZ
+                          DB clusters. Valid values for Single-AZ: `aurora`, `""` (default, both refer to Aurora Standard), `aurora-iopt1`
+                          (Aurora I/O Optimized). Valid values for Multi-AZ: `io1` (default) (TF: storage_type)'
+                      subnets:
+                        type: array
+                        items:
+                          type: string
+                        description: 'List of subnet IDs used by database subnet group created (TF: subnets)'
+                      vpcId:
+                        type: string
+                        description: 'ID of the VPC where to create security group (TF: vpc_id)'
+                      vpcSecurityGroupIds:
+                        type: array
+                        items:
+                          type: string
+                        description: 'List of VPC security groups to associate to the cluster in addition to the security group created
+                          (TF: vpc_security_group_ids)'
+                    description: 'Aurora cluster (spec.aurora: true): every input of terraform-aws-modules/rds-aurora/aws 10.4.2.'
+              gcp:
+                type: object
+                properties:
+                  region:
+                    type: string
+                    description: Cloud SQL region (module input region; module default us-central1).
+                  postgresql:
+                    type: object
+                    properties:
+                      activationPolicy:
+                        type: string
+                        description: 'The activation policy for the Cloud SQL instance.Can be either `ALWAYS`, `NEVER` or `ON_DEMAND`.
+                          Module default: "ALWAYS". (TF: activation_policy)'
+                      additionalDatabases:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            charset:
+                              type: string
+                            collation:
+                              type: string
+                          required:
+                          - name
+                          - charset
+                          - collation
+                        description: 'A list of databases to be created in your cluster (TF: additional_databases)'
+                      additionalUsers:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            randomPassword:
+                              type: boolean
+                              description: Only true (the default). Passwords are generated into the credentials Secret, never set in the spec.
+                          required:
+                          - name
+                          - password
+                          - randomPassword
+                        description: 'A list of users to be created in your cluster. A random password would be set for the user if
+                          the `random_password` variable is set. (TF: additional_users)'
+                      availabilityType:
+                        type: string
+                        description: 'The availability type for the Cloud SQL instance.This is only used to set up high availability
+                          for the PostgreSQL instance. Can be either `ZONAL` or `REGIONAL`. Module default: "ZONAL". (TF: availability_type)'
+                      backupConfiguration:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          startTime:
+                            type: string
+                          location:
+                            type: string
+                          pointInTimeRecoveryEnabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          transactionLogRetentionDays:
+                            type: string
+                          retainedBackups:
+                            type: number
+                          retentionUnit:
+                            type: string
+                        description: 'The backup_configuration settings subblock for the database settings (TF: backup_configuration)'
+                      connectionPoolConfig:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          flags:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                name:
+                                  type: string
+                                value:
+                                  type: string
+                              required:
+                              - name
+                              - value
+                            description: 'Default: [].'
+                        description: 'Manager connection pooling configuration (TF: connection_pool_config)'
+                      connectorEnforcement:
+                        type: boolean
+                        description: 'Enforce that clients use the connector library Module default: false. (TF: connector_enforcement)'
+                      dataCacheEnabled:
+                        type: boolean
+                        description: 'Whether data cache is enabled for the instance. Defaults to false. Feature is only available for
+                          ENTERPRISE_PLUS tier and supported database_versions Module default: false. (TF: data_cache_enabled)'
+                      dataDiskProvisionedIops:
+                        type: number
+                        description: 'Provisioned number of I/O operations per second for the data disk. Only used for HYPERDISK_BALANCED.
+                          (TF: data_disk_provisioned_iops)'
+                      dataDiskProvisionedThroughput:
+                        type: number
+                        description: 'Provisioned throughput measured in MiB per second for the data disk. Only used for HYPERDISK_BALANCED.
+                          (TF: data_disk_provisioned_throughput)'
+                      databaseDeletionPolicy:
+                        type: string
+                        description: 'The deletion policy for the database. Setting ABANDON allows the resource to be abandoned rather
+                          than deleted. This is useful for Postgres, where databases cannot be deleted from the API if there are users
+                          other than cloudsqlsuperuser with access. Possible values are: "ABANDON". (TF: database_deletion_policy)'
+                      databaseFlags:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            value:
+                              type: string
+                          required:
+                          - name
+                          - value
+                        description: 'The database flags for the Cloud SQL instance. See [more details](https://cloud.google.com/sql/docs/postgres/flags)
+                          (TF: database_flags)'
+                      databaseIntegrationRoles:
+                        type: array
+                        items:
+                          type: string
+                        description: 'The roles required by default database instance service account for integration with GCP services
+                          (TF: database_integration_roles)'
+                      databaseVersion:
+                        type: string
+                        description: 'The database version to use. Can be 9_6, 14, 15, 16, 17. (TF: database_version)'
+                      dbCharset:
+                        type: string
+                        description: 'The charset for the default database (TF: db_charset)'
+                      dbCollation:
+                        type: string
+                        description: 'The collation for the default database. Example: ''en_US.UTF8'' (TF: db_collation)'
+                      dbName:
+                        type: string
+                        description: 'The name of the default database to create. This should be unique per Cloud SQL instance. Module
+                          default: "default". (TF: db_name)'
+                      deletionProtection:
+                        type: boolean
+                        description: 'Used to block Terraform from deleting a SQL Instance. Module default: true. (TF: deletion_protection)'
+                      deletionProtectionEnabled:
+                        type: boolean
+                        description: 'Enables protection of an Cloud SQL instance from accidental deletion across all surfaces (API,
+                          gcloud, Cloud Console and Terraform). Module default: false. (TF: deletion_protection_enabled)'
+                      denyMaintenancePeriod:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            endDate:
+                              type: string
+                            startDate:
+                              type: string
+                            time:
+                              type: string
+                          required:
+                          - endDate
+                          - startDate
+                          - time
+                        description: 'The Deny Maintenance Period fields to prevent automatic maintenance from occurring during a 90-day
+                          time period. List accepts only one value. See [more details](https://cloud.google.com/sql/docs/postgres/maintenance)
+                          (TF: deny_maintenance_period)'
+                      diskAutoresize:
+                        type: boolean
+                        description: 'Configuration to increase storage size. Module default: true. (TF: disk_autoresize)'
+                      diskAutoresizeLimit:
+                        type: number
+                        description: 'The maximum size to which storage can be auto increased. Module default: 0. (TF: disk_autoresize_limit)'
+                      diskSize:
+                        type: number
+                        description: 'The disk size (in GB) for the Cloud SQL instance. Module default: 10. (TF: disk_size)'
+                      diskType:
+                        type: string
+                        description: 'The disk type for the Cloud SQL instance. Module default: "PD_SSD". (TF: disk_type)'
+                      edition:
+                        type: string
+                        description: 'The edition of the Cloud SQL instance, can be ENTERPRISE or ENTERPRISE_PLUS. (TF: edition)'
+                      enableDataplexIntegration:
+                        type: boolean
+                        description: 'Enable database Dataplex integration Module default: false. (TF: enable_dataplex_integration)'
+                      enableDefaultDb:
+                        type: boolean
+                        description: 'Enable or disable the creation of the default database Module default: true. (TF: enable_default_db)'
+                      enableDefaultUser:
+                        type: boolean
+                        description: 'Enable or disable the creation of the default user Module default: true. (TF: enable_default_user)'
+                      enableGoogleMlIntegration:
+                        type: boolean
+                        description: 'Enable database ML integration Module default: false. (TF: enable_google_ml_integration)'
+                      enableRandomPasswordSpecial:
+                        type: boolean
+                        description: 'Enable special characters in generated random passwords. Module default: false. (TF: enable_random_password_special)'
+                      encryptionKeyName:
+                        type: string
+                        description: 'The full path to the encryption key used for the CMEK disk encryption (TF: encryption_key_name)'
+                      failoverDrReplicaName:
+                        type: string
+                        description: 'If the instance is a primary instance, then this field identifies the disaster recovery (DR) replica.
+                          The standard format of this field is "your-project:your-instance". You can also set this field to "your-instance",
+                          but cloud SQL backend will convert it to the aforementioned standard format. (TF: failover_dr_replica_name)'
+                      finalBackupConfig:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          retentionDays:
+                            type: number
+                            description: 'Default: 1.'
+                        description: 'The final_backup_config settings for the database. (TF: final_backup_config)'
+                      followGaeApplication:
+                        type: string
+                        description: 'A Google App Engine application whose zone to remain in. Must be in the same region as this instance.
+                          (TF: follow_gae_application)'
+                      iamUsers:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            email:
+                              type: string
+                            type:
+                              type: string
+                            databaseRoles:
+                              type: array
+                              items:
+                                type: string
+                              description: 'Default: [].'
+                          required:
+                          - id
+                          - email
+                        description: 'A list of IAM users to be created in your CloudSQL instance. iam.users.type can be CLOUD_IAM_USER,
+                          CLOUD_IAM_SERVICE_ACCOUNT, CLOUD_IAM_GROUP and is required for type CLOUD_IAM_GROUP (IAM groups) (TF: iam_users)'
+                      insightsConfig:
+                        type: object
+                        properties:
+                          enhancedQueryInsightsEnabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          queryPlansPerMinute:
+                            type: number
+                            description: 'Default: 5.'
+                          queryStringLength:
+                            type: number
+                            description: 'Default: 1024.'
+                          recordApplicationTags:
+                            type: boolean
+                            description: 'Default: false.'
+                          recordClientAddress:
+                            type: boolean
+                            description: 'Default: false.'
+                        description: 'The insights_config settings for the database. (TF: insights_config)'
+                      instanceType:
+                        type: string
+                        description: 'The type of the instance. The supported values are SQL_INSTANCE_TYPE_UNSPECIFIED, CLOUD_SQL_INSTANCE,
+                          ON_PREMISES_INSTANCE and READ_REPLICA_INSTANCE. Set to READ_REPLICA_INSTANCE if master_instance_name value
+                          is provided Module default: "CLOUD_SQL_INSTANCE". (TF: instance_type)'
+                      ipConfiguration:
+                        type: object
+                        properties:
+                          authorizedNetworks:
+                            type: array
+                            items:
+                              type: object
+                              additionalProperties:
+                                type: string
+                            description: 'Default: [].'
+                          ipv4Enabled:
+                            type: boolean
+                            description: 'Default: true.'
+                          privateNetwork:
+                            type: string
+                          sslMode:
+                            type: string
+                          allocatedIpRange:
+                            type: string
+                          enablePrivatePathForGoogleCloudServices:
+                            type: boolean
+                            description: 'Default: false.'
+                          pscEnabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          pscAllowedConsumerProjects:
+                            type: array
+                            items:
+                              type: string
+                            description: 'Default: [].'
+                          serverCaMode:
+                            type: string
+                          serverCertificateRotationMode:
+                            type: string
+                          serverCaPool:
+                            type: string
+                          customSubjectAlternativeNames:
+                            type: array
+                            items:
+                              type: string
+                            description: 'Default: [].'
+                        description: 'The ip configuration for the Cloud SQL instances. (TF: ip_configuration)'
+                      maintenanceVersion:
+                        type: string
+                        description: 'The current software version on the instance. This attribute can not be set during creation. Refer
+                          to available_maintenance_versions attribute to see what maintenance_version are available for upgrade. When
+                          this attribute gets updated, it will cause an instance restart. Setting a maintenance_version value that is
+                          older than the current one on the instance will be ignored (TF: maintenance_version)'
+                      maintenanceWindowDay:
+                        type: number
+                        description: 'The day of week (1-7) for the Cloud SQL instance maintenance. Module default: 1. (TF: maintenance_window_day)'
+                      maintenanceWindowHour:
+                        type: number
+                        description: 'The hour of day (0-23) maintenance window for the Cloud SQL instance maintenance. Module default:
+                          23. (TF: maintenance_window_hour)'
+                      maintenanceWindowUpdateTrack:
+                        type: string
+                        description: 'The update track of maintenance window for the Cloud SQL instance maintenance.Can be either `canary`
+                          or `stable`. Module default: "canary". (TF: maintenance_window_update_track)'
+                      masterInstanceName:
+                        type: string
+                        description: 'Name of the master instance if this is a failover replica. Required for creating failover replica
+                          instance. Not needed for master instance. When removed, next terraform apply will promote this failover failover
+                          replica instance as master instance (TF: master_instance_name)'
+                      passwordValidationPolicyConfig:
+                        type: object
+                        properties:
+                          minLength:
+                            type: number
+                          complexity:
+                            type: string
+                          reuseInterval:
+                            type: number
+                          disallowUsernameSubstring:
+                            type: boolean
+                          passwordChangeInterval:
+                            type: string
+                        description: 'The password validation policy settings for the database instance. (TF: password_validation_policy_config)'
+                      pricingPlan:
+                        type: string
+                        description: 'The pricing plan for the Cloud SQL instance. Module default: "PER_USE". (TF: pricing_plan)'
+                      readReplicaDeletionProtection:
+                        type: boolean
+                        description: 'Used to block Terraform from deleting replica SQL Instances. Module default: false. (TF: read_replica_deletion_protection)'
+                      readReplicaDeletionProtectionEnabled:
+                        type: boolean
+                        description: 'Enables protection of replica instance from accidental deletion across all surfaces (API, gcloud,
+                          Cloud Console and Terraform). Module default: false. (TF: read_replica_deletion_protection_enabled)'
+                      readReplicaNameSuffix:
+                        type: string
+                        description: 'The optional suffix to add to the read instance name (TF: read_replica_name_suffix)'
+                      readReplicas:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            nameOverride:
+                              type: string
+                            tier:
+                              type: string
+                            edition:
+                              type: string
+                            availabilityType:
+                              type: string
+                            zone:
+                              type: string
+                            diskType:
+                              type: string
+                            diskAutoresize:
+                              type: boolean
+                            diskAutoresizeLimit:
+                              type: number
+                            diskSize:
+                              type: string
+                            dataDiskProvisionedIops:
+                              type: number
+                            dataDiskProvisionedThroughput:
+                              type: number
+                            userLabels:
+                              type: object
+                              additionalProperties:
+                                type: string
+                            connectionPoolConfig:
+                              type: object
+                              properties:
+                                enabled:
+                                  type: boolean
+                                  description: 'Default: false.'
+                                flags:
+                                  type: array
+                                  items:
+                                    type: object
+                                    properties:
+                                      name:
+                                        type: string
+                                      value:
+                                        type: string
+                                    required:
+                                    - name
+                                    - value
+                                  description: 'Default: [].'
+                              description: 'Default: null.'
+                            databaseFlags:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  name:
+                                    type: string
+                                  value:
+                                    type: string
+                                required:
+                                - name
+                                - value
+                              description: 'Default: [].'
+                            insightsConfig:
+                              type: object
+                              properties:
+                                enhancedQueryInsightsEnabled:
+                                  type: boolean
+                                  description: 'Default: false.'
+                                queryPlansPerMinute:
+                                  type: number
+                                  description: 'Default: 5.'
+                                queryStringLength:
+                                  type: number
+                                  description: 'Default: 1024.'
+                                recordApplicationTags:
+                                  type: boolean
+                                  description: 'Default: false.'
+                                recordClientAddress:
+                                  type: boolean
+                                  description: 'Default: false.'
+                              description: 'Default: null.'
+                            finalBackupConfig:
+                              type: object
+                              properties:
+                                enabled:
+                                  type: boolean
+                                  description: 'Default: false.'
+                                retentionDays:
+                                  type: number
+                                  description: 'Default: 1.'
+                              description: 'Default: null.'
+                            ipConfiguration:
+                              type: object
+                              properties:
+                                authorizedNetworks:
+                                  type: array
+                                  items:
+                                    type: object
+                                    additionalProperties:
+                                      type: string
+                                  description: 'Default: [].'
+                                ipv4Enabled:
+                                  type: boolean
+                                privateNetwork:
+                                  type: string
+                                sslMode:
+                                  type: string
+                                serverCaMode:
+                                  type: string
+                                allocatedIpRange:
+                                  type: string
+                                enablePrivatePathForGoogleCloudServices:
+                                  type: boolean
+                                  description: 'Default: false.'
+                                pscEnabled:
+                                  type: boolean
+                                  description: 'Default: false.'
+                                pscAllowedConsumerProjects:
+                                  type: array
+                                  items:
+                                    type: string
+                                  description: 'Default: [].'
+                                serverCertificateRotationMode:
+                                  type: string
+                            encryptionKeyName:
+                              type: string
+                            dataCacheEnabled:
+                              type: boolean
+                          required:
+                          - name
+                          - userLabels
+                          - ipConfiguration
+                        description: 'List of read replicas to create. Encryption key is required for replica in different region. For
+                          replica in same region as master set encryption_key_name = null (TF: read_replicas)'
+                      retainBackupsOnDelete:
+                        type: boolean
+                        description: 'When this parameter is set to true, Cloud SQL retains backups of the instance even after the instance
+                          is deleted. The ON_DEMAND backup will be retained until customer deletes the backup or the project. The AUTOMATED
+                          backup will be retained based on the backups retention setting. Module default: false. (TF: retain_backups_on_delete)'
+                      secondaryZone:
+                        type: string
+                        description: 'The preferred zone for the replica instance, it should be something like: `us-central1-a`, `us-east1-c`.
+                          (TF: secondary_zone)'
+                      tier:
+                        type: string
+                        description: 'The tier for the Cloud SQL instance, for ADC its default value will be db-perf-optimized-N-8 which
+                          is tier value for edition ENTERPRISE_PLUS, if user wants to change the edition, they should chose compatible
+                          tier. Module default: "db-f1-micro". (TF: tier)'
+                      userDeletionPolicy:
+                        type: string
+                        description: 'The deletion policy for the user. Setting ABANDON allows the resource to be abandoned rather than
+                          deleted. This is useful for Postgres, where users cannot be deleted from the API if they have been granted
+                          SQL roles. Possible values are: "ABANDON". (TF: user_deletion_policy)'
+                      userLabels:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'The key/value labels for the Cloud SQL instances. (TF: user_labels)'
+                      userName:
+                        type: string
+                        description: 'The name of the default user Module default: "default". (TF: user_name)'
+                      zone:
+                        type: string
+                        description: 'The zone for the Cloud SQL instance, it should be something like: `us-central1-a`, `us-east1-c`.
+                          (TF: zone)'
+                    description: 'Cloud SQL for PostgreSQL (engine postgres): every input of sql-db/google//modules/postgresql 28.4.0.'
+                  mysql:
+                    type: object
+                    properties:
+                      activationPolicy:
+                        type: string
+                        description: 'The activation policy for the master instance. Can be either `ALWAYS`, `NEVER` or `ON_DEMAND`.
+                          Module default: "ALWAYS". (TF: activation_policy)'
+                      additionalDatabases:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            charset:
+                              type: string
+                            collation:
+                              type: string
+                          required:
+                          - name
+                          - charset
+                          - collation
+                        description: 'A list of databases to be created in your cluster (TF: additional_databases)'
+                      additionalUsers:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            randomPassword:
+                              type: boolean
+                              description: Only true (the default). Passwords are generated into the credentials Secret, never set in the spec.
+                            type:
+                              type: string
+                            host:
+                              type: string
+                          required:
+                          - name
+                          - password
+                          - randomPassword
+                          - type
+                          - host
+                        description: 'A list of users to be created in your cluster. A random password would be set for the user if
+                          the `random_password` variable is set. (TF: additional_users)'
+                      autoUpgradeEnabled:
+                        type: boolean
+                        description: 'Enables Automatic Version Upgrade for MYSQL_8_0 based minor versions. The database_version must
+                          be MYSQL_8_0_35 or higher. Once enabled, this cannot be unset. (TF: auto_upgrade_enabled)'
+                      availabilityType:
+                        type: string
+                        description: 'The availability type for the master instance. Can be either `REGIONAL` or `null`. Module default:
+                          "REGIONAL". (TF: availability_type)'
+                      backupConfiguration:
+                        type: object
+                        properties:
+                          binaryLogEnabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          enabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          startTime:
+                            type: string
+                          location:
+                            type: string
+                          transactionLogRetentionDays:
+                            type: string
+                            description: 'Default: 7.'
+                          retainedBackups:
+                            type: number
+                            description: 'Default: 8.'
+                          retentionUnit:
+                            type: string
+                        description: 'The backup_configuration settings subblock for the database settings (TF: backup_configuration)'
+                      connectionPoolConfig:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          flags:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                name:
+                                  type: string
+                                value:
+                                  type: string
+                              required:
+                              - name
+                              - value
+                            description: 'Default: [].'
+                        description: 'Manager connection pooling configuration (TF: connection_pool_config)'
+                      connectorEnforcement:
+                        type: boolean
+                        description: 'Enforce that clients use the connector library Module default: false. (TF: connector_enforcement)'
+                      dataCacheEnabled:
+                        type: boolean
+                        description: 'Whether data cache is enabled for the instance. Defaults to false. Feature is only available for
+                          ENTERPRISE_PLUS tier and supported database_versions Module default: false. (TF: data_cache_enabled)'
+                      dataDiskProvisionedIops:
+                        type: number
+                        description: 'Provisioned number of I/O operations per second for the data disk. Only used for HYPERDISK_BALANCED.
+                          (TF: data_disk_provisioned_iops)'
+                      dataDiskProvisionedThroughput:
+                        type: number
+                        description: 'Provisioned throughput measured in MiB per second for the data disk. Only used for HYPERDISK_BALANCED.
+                          (TF: data_disk_provisioned_throughput)'
+                      databaseFlags:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            value:
+                              type: string
+                          required:
+                          - name
+                          - value
+                        description: 'List of Cloud SQL flags that are applied to the database server. See [more details](https://cloud.google.com/sql/docs/mysql/flags)
+                          (TF: database_flags)'
+                      databaseIntegrationRoles:
+                        type: array
+                        items:
+                          type: string
+                        description: 'The roles required by default database instance service account for integration with GCP services
+                          (TF: database_integration_roles)'
+                      databaseVersion:
+                        type: string
+                        description: 'The database version to use (TF: database_version)'
+                      dbCharset:
+                        type: string
+                        description: 'The charset for the default database (TF: db_charset)'
+                      dbCollation:
+                        type: string
+                        description: 'The collation for the default database. Example: ''utf8_general_ci'' (TF: db_collation)'
+                      dbName:
+                        type: string
+                        description: 'The name of the default database to create. This should be unique per Cloud SQL instance. Module
+                          default: "default". (TF: db_name)'
+                      deletionProtection:
+                        type: boolean
+                        description: 'Used to block Terraform from deleting a SQL Instance. Module default: true. (TF: deletion_protection)'
+                      deletionProtectionEnabled:
+                        type: boolean
+                        description: 'Enables protection of an instance from accidental deletion across all surfaces (API, gcloud, Cloud
+                          Console and Terraform). Module default: false. (TF: deletion_protection_enabled)'
+                      denyMaintenancePeriod:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            endDate:
+                              type: string
+                            startDate:
+                              type: string
+                            time:
+                              type: string
+                          required:
+                          - endDate
+                          - startDate
+                          - time
+                        description: 'The Deny Maintenance Period fields to prevent automatic maintenance from occurring during a 90-day
+                          time period. List accepts only one value. See [more details](https://cloud.google.com/sql/docs/mysql/maintenance)
+                          (TF: deny_maintenance_period)'
+                      diskAutoresize:
+                        type: boolean
+                        description: 'Configuration to increase storage size Module default: true. (TF: disk_autoresize)'
+                      diskAutoresizeLimit:
+                        type: number
+                        description: 'The maximum size to which storage can be auto increased. Module default: 0. (TF: disk_autoresize_limit)'
+                      diskSize:
+                        type: number
+                        description: 'The disk size (in GB) for the master instance Module default: 10. (TF: disk_size)'
+                      diskType:
+                        type: string
+                        description: 'The disk type for the master instance. Module default: "PD_SSD". (TF: disk_type)'
+                      edition:
+                        type: string
+                        description: 'The edition of the instance, can be ENTERPRISE or ENTERPRISE_PLUS. (TF: edition)'
+                      enableDataplexIntegration:
+                        type: boolean
+                        description: 'Enable database Dataplex integration Module default: false. (TF: enable_dataplex_integration)'
+                      enableDefaultDb:
+                        type: boolean
+                        description: 'Enable or disable the creation of the default database Module default: true. (TF: enable_default_db)'
+                      enableDefaultUser:
+                        type: boolean
+                        description: 'Enable or disable the creation of the default user Module default: true. (TF: enable_default_user)'
+                      enableGoogleMlIntegration:
+                        type: boolean
+                        description: 'Enable database ML integration Module default: false. (TF: enable_google_ml_integration)'
+                      enableRandomPasswordSpecial:
+                        type: boolean
+                        description: 'Enable special characters in generated random passwords. Module default: false. (TF: enable_random_password_special)'
+                      encryptionKeyName:
+                        type: string
+                        description: 'The full path to the encryption key used for the CMEK disk encryption (TF: encryption_key_name)'
+                      failoverDrReplicaName:
+                        type: string
+                        description: 'If the instance is a primary instance, then this field identifies the disaster recovery (DR) replica.
+                          The standard format of this field is "your-project:your-instance". You can also set this field to "your-instance",
+                          but cloud SQL backend will convert it to the aforementioned standard format. (TF: failover_dr_replica_name)'
+                      finalBackupConfig:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          retentionDays:
+                            type: number
+                            description: 'Default: 0.'
+                        description: 'The final_backup_config settings for the database. (TF: final_backup_config)'
+                      followGaeApplication:
+                        type: string
+                        description: 'A Google App Engine application whose zone to remain in. Must be in the same region as this instance.
+                          (TF: follow_gae_application)'
+                      iamUsers:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            email:
+                              type: string
+                            type:
+                              type: string
+                            databaseRoles:
+                              type: array
+                              items:
+                                type: string
+                              description: 'Default: [].'
+                          required:
+                          - id
+                          - email
+                        description: 'A list of IAM users to be created in your CloudSQL instance. iam.users.type can be CLOUD_IAM_USER,
+                          CLOUD_IAM_SERVICE_ACCOUNT, CLOUD_IAM_GROUP and is required for type CLOUD_IAM_GROUP (IAM groups) (TF: iam_users)'
+                      insightsConfig:
+                        type: object
+                        properties:
+                          enhancedQueryInsightsEnabled:
+                            type: boolean
+                          queryPlansPerMinute:
+                            type: number
+                          queryStringLength:
+                            type: number
+                          recordApplicationTags:
+                            type: boolean
+                          recordClientAddress:
+                            type: boolean
+                        required:
+                        - enhancedQueryInsightsEnabled
+                        - queryPlansPerMinute
+                        - queryStringLength
+                        - recordApplicationTags
+                        - recordClientAddress
+                        description: 'The insights_config settings for the database. (TF: insights_config)'
+                      instanceType:
+                        type: string
+                        description: 'Users can upgrade a read replica instance to a stand-alone Cloud SQL instance with the help of
+                          instance_type. To promote, users have to set the instance_type property as CLOUD_SQL_INSTANCE and remove/unset
+                          master_instance_name and replica_configuration from instance configuration. This operation might cause your
+                          instance to restart. (TF: instance_type)'
+                      ipConfiguration:
+                        type: object
+                        properties:
+                          authorizedNetworks:
+                            type: array
+                            items:
+                              type: object
+                              additionalProperties:
+                                type: string
+                            description: 'Default: [].'
+                          ipv4Enabled:
+                            type: boolean
+                            description: 'Default: true.'
+                          privateNetwork:
+                            type: string
+                          sslMode:
+                            type: string
+                          serverCaMode:
+                            type: string
+                          allocatedIpRange:
+                            type: string
+                          enablePrivatePathForGoogleCloudServices:
+                            type: boolean
+                            description: 'Default: false.'
+                          pscEnabled:
+                            type: boolean
+                            description: 'Default: false.'
+                          pscAllowedConsumerProjects:
+                            type: array
+                            items:
+                              type: string
+                            description: 'Default: [].'
+                        description: 'The ip_configuration settings subblock (TF: ip_configuration)'
+                      maintenanceVersion:
+                        type: string
+                        description: 'The current software version on the instance. This attribute can not be set during creation. Refer
+                          to available_maintenance_versions attribute to see what maintenance_version are available for upgrade. When
+                          this attribute gets updated, it will cause an instance restart. Setting a maintenance_version value that is
+                          older than the current one on the instance will be ignored (TF: maintenance_version)'
+                      maintenanceWindowDay:
+                        type: number
+                        description: 'The day of week (1-7) for the master instance maintenance. Module default: 1. (TF: maintenance_window_day)'
+                      maintenanceWindowHour:
+                        type: number
+                        description: 'The hour of day (0-23) maintenance window for the master instance maintenance. Module default:
+                          23. (TF: maintenance_window_hour)'
+                      maintenanceWindowUpdateTrack:
+                        type: string
+                        description: 'The update track of maintenance window for the master instance maintenance. Can be either `canary`
+                          or `stable`. Module default: "canary". (TF: maintenance_window_update_track)'
+                      masterInstanceName:
+                        type: string
+                        description: 'The name of the existing instance that will act as the master in the replication setup. (TF: master_instance_name)'
+                      passwordValidationPolicyConfig:
+                        type: object
+                        properties:
+                          enablePasswordPolicy:
+                            type: boolean
+                          minLength:
+                            type: number
+                          complexity:
+                            type: string
+                          disallowUsernameSubstring:
+                            type: boolean
+                          reuseInterval:
+                            type: number
+                        required:
+                        - enablePasswordPolicy
+                        description: 'The password validation policy settings for the database instance. (TF: password_validation_policy_config)'
+                      pricingPlan:
+                        type: string
+                        description: 'The pricing plan for the master instance. Module default: "PER_USE". (TF: pricing_plan)'
+                      readReplicaDeletionProtection:
+                        type: boolean
+                        description: 'Used to block Terraform from deleting replica SQL Instances. Module default: false. (TF: read_replica_deletion_protection)'
+                      readReplicaDeletionProtectionEnabled:
+                        type: boolean
+                        description: 'Enables protection of a read replica from accidental deletion across all surfaces (API, gcloud,
+                          Cloud Console and Terraform). Module default: false. (TF: read_replica_deletion_protection_enabled)'
+                      readReplicaNameSuffix:
+                        type: string
+                        description: 'The optional suffix to add to the read instance name (TF: read_replica_name_suffix)'
+                      readReplicas:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            nameOverride:
+                              type: string
+                            tier:
+                              type: string
+                            edition:
+                              type: string
+                            availabilityType:
+                              type: string
+                            zone:
+                              type: string
+                            diskType:
+                              type: string
+                            diskAutoresize:
+                              type: boolean
+                            diskAutoresizeLimit:
+                              type: number
+                            diskSize:
+                              type: string
+                            dataDiskProvisionedIops:
+                              type: number
+                            dataDiskProvisionedThroughput:
+                              type: number
+                            userLabels:
+                              type: object
+                              additionalProperties:
+                                type: string
+                            connectionPoolConfig:
+                              type: object
+                              properties:
+                                enabled:
+                                  type: boolean
+                                  description: 'Default: false.'
+                                flags:
+                                  type: array
+                                  items:
+                                    type: object
+                                    properties:
+                                      name:
+                                        type: string
+                                      value:
+                                        type: string
+                                    required:
+                                    - name
+                                    - value
+                                  description: 'Default: [].'
+                              description: 'Default: null.'
+                            databaseFlags:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  name:
+                                    type: string
+                                  value:
+                                    type: string
+                                required:
+                                - name
+                                - value
+                            backupConfiguration:
+                              type: object
+                              properties:
+                                binaryLogEnabled:
+                                  type: boolean
+                                transactionLogRetentionDays:
+                                  type: string
+                              required:
+                              - binaryLogEnabled
+                              - transactionLogRetentionDays
+                            insightsConfig:
+                              type: object
+                              properties:
+                                enhancedQueryInsightsEnabled:
+                                  type: boolean
+                                queryPlansPerMinute:
+                                  type: number
+                                queryStringLength:
+                                  type: number
+                                recordApplicationTags:
+                                  type: boolean
+                                recordClientAddress:
+                                  type: boolean
+                              required:
+                              - enhancedQueryInsightsEnabled
+                              - queryPlansPerMinute
+                              - queryStringLength
+                              - recordApplicationTags
+                              - recordClientAddress
+                            finalBackupConfig:
+                              type: object
+                              properties:
+                                enabled:
+                                  type: boolean
+                                  description: 'Default: false.'
+                                retentionDays:
+                                  type: number
+                                  description: 'Default: 1.'
+                              description: 'Default: null.'
+                            ipConfiguration:
+                              type: object
+                              properties:
+                                authorizedNetworks:
+                                  type: array
+                                  items:
+                                    type: object
+                                    additionalProperties:
+                                      type: string
+                                  description: 'Default: [].'
+                                ipv4Enabled:
+                                  type: boolean
+                                privateNetwork:
+                                  type: string
+                                sslMode:
+                                  type: string
+                                allocatedIpRange:
+                                  type: string
+                                enablePrivatePathForGoogleCloudServices:
+                                  type: boolean
+                                  description: 'Default: false.'
+                                pscEnabled:
+                                  type: boolean
+                                  description: 'Default: false.'
+                                pscAllowedConsumerProjects:
+                                  type: array
+                                  items:
+                                    type: string
+                                  description: 'Default: [].'
+                            encryptionKeyName:
+                              type: string
+                            dataCacheEnabled:
+                              type: boolean
+                          required:
+                          - name
+                          - userLabels
+                          - databaseFlags
+                          - ipConfiguration
+                        description: 'List of read replicas to create. Encryption key is required for replica in different region. For
+                          replica in same region as master set encryption_key_name = null (TF: read_replicas)'
+                      replicaDatabaseVersion:
+                        type: string
+                        description: 'The read replica database version to use. This var should only be used during a database update.
+                          The update sequence 1. read-replica 2. master, setting this to an updated version will cause the replica to
+                          update, then you may update the master with the var database_version and remove this field after update is
+                          complete (TF: replica_database_version)'
+                      retainBackupsOnDelete:
+                        type: boolean
+                        description: 'When this parameter is set to true, Cloud SQL retains backups of the instance even after the instance
+                          is deleted. The ON_DEMAND backup will be retained until customer deletes the backup or the project. The AUTOMATED
+                          backup will be retained based on the backups retention setting. Module default: false. (TF: retain_backups_on_delete)'
+                      secondaryZone:
+                        type: string
+                        description: 'The preferred zone for the secondary/failover instance, it should be something like: `us-central1-a`,
+                          `us-east1-c`. (TF: secondary_zone)'
+                      tier:
+                        type: string
+                        description: 'The tier for the master instance, for ADC its default value will be db-perf-optimized-N-8 which
+                          is tier value for edition ENTERPRISE_PLUS, if user wants to change the edition, they should chose compatible
+                          tier. Module default: "db-n1-standard-1". (TF: tier)'
+                      userDeletionPolicy:
+                        type: string
+                        description: 'The deletion policy for the user. Setting ABANDON allows the resource to be abandoned rather than
+                          deleted. This is useful for Postgres, where users cannot be deleted from the API if they have been granted
+                          SQL roles. Possible values are: "ABANDON". (TF: user_deletion_policy)'
+                      userHost:
+                        type: string
+                        description: 'The host for the default user Module default: "%". (TF: user_host)'
+                      userLabels:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'The key/value labels for the master instances. (TF: user_labels)'
+                      userName:
+                        type: string
+                        description: 'The name of the default user Module default: "default". (TF: user_name)'
+                      zone:
+                        type: string
+                        description: 'The zone for the master instance, it should be something like: `us-central1-a`, `us-east1-c`.
+                          (TF: zone)'
+                    description: 'Cloud SQL for MySQL (engine mysql): every input of sql-db/google//modules/mysql 28.4.0.'
+          status:
+            type: object
+            properties:
+              message:
+                type: string
+              aws:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: The reference module's outputs (aws).
+              guardrails:
+                type: object
+                description: Guardrails applied and exceptions used (audit).
+                x-kubernetes-preserve-unknown-fields: true
+              gcp:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: The reference module's outputs (gcp).
+              endpoint:
+                type: object
+                description: Where clients connect (RDS instance / Aurora writer / Cloud SQL), same path on every cloud.
+                properties:
+                  address:
+                    type: string
+                  port:
+                    type: integer
+              readerEndpoint:
+                type: object
+                description: 'Read-only endpoint: Aurora reader, or the first Cloud SQL read replica.'
+                properties:
+                  address:
+                    type: string
+                  port:
+                    type: integer

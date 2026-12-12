@@ -45,3 +45,27 @@ metadata:
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-aws-sns:v2.10.0
   runtimeConfigRef: { name: aws-emulator }
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-rds
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-rds:v2.10.0
+  runtimeConfigRef: { name: aws-emulator }
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-appautoscaling
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-appautoscaling:v2.10.0
+  runtimeConfigRef: { name: aws-emulator }
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-secretsmanager
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-secretsmanager:v2.10.0
+  runtimeConfigRef: { name: aws-emulator }

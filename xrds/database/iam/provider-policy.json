@@ -1,0 +1,389 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Read",
+      "Effect": "Allow",
+      "Action": [
+        "rds:Describe*",
+        "rds:ListTagsForResource",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeVpcs",
+        "ec2:DescribeTags",
+        "logs:DescribeLogGroups",
+        "logs:ListTagsForResource",
+        "logs:ListTagsLogGroup",
+        "application-autoscaling:Describe*",
+        "application-autoscaling:ListTagsForResource",
+        "secretsmanager:DescribeSecret"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "RdsCreateTagged",
+      "Effect": "Allow",
+      "Action": [
+        "rds:CreateDBInstance",
+        "rds:CreateDBInstanceReadReplica",
+        "rds:RestoreDBInstanceFromDBSnapshot",
+        "rds:RestoreDBInstanceToPointInTime",
+        "rds:RestoreDBInstanceFromS3",
+        "rds:CreateDBCluster",
+        "rds:RestoreDBClusterFromSnapshot",
+        "rds:RestoreDBClusterToPointInTime",
+        "rds:RestoreDBClusterFromS3",
+        "rds:CreateDBSubnetGroup",
+        "rds:CreateDBParameterGroup",
+        "rds:CreateDBClusterParameterGroup",
+        "rds:CreateOptionGroup",
+        "rds:CreateDBClusterEndpoint",
+        "rds:AddTagsToResource"
+      ],
+      "Resource": [
+        "arn:aws:rds:*:*:db:*",
+        "arn:aws:rds:*:*:cluster:*",
+        "arn:aws:rds:*:*:subgrp:*",
+        "arn:aws:rds:*:*:pg:*",
+        "arn:aws:rds:*:*:cluster-pg:*",
+        "arn:aws:rds:*:*:og:*",
+        "arn:aws:rds:*:*:cluster-endpoint:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "RdsUseReferencedResources",
+      "Effect": "Allow",
+      "Action": [
+        "rds:CreateDBInstance",
+        "rds:CreateDBInstanceReadReplica",
+        "rds:ModifyDBInstance",
+        "rds:RestoreDBInstanceFromDBSnapshot",
+        "rds:RestoreDBInstanceToPointInTime",
+        "rds:RestoreDBInstanceFromS3",
+        "rds:CreateDBCluster",
+        "rds:ModifyDBCluster",
+        "rds:RestoreDBClusterFromSnapshot",
+        "rds:RestoreDBClusterToPointInTime",
+        "rds:RestoreDBClusterFromS3",
+        "rds:CreateDBClusterEndpoint"
+      ],
+      "Resource": [
+        "arn:aws:rds:*:*:db:*",
+        "arn:aws:rds:*:*:cluster:*",
+        "arn:aws:rds:*:*:subgrp:*",
+        "arn:aws:rds:*:*:pg:*",
+        "arn:aws:rds:*:*:cluster-pg:*",
+        "arn:aws:rds:*:*:og:*",
+        "arn:aws:rds:*:*:secgrp:*",
+        "arn:aws:rds:*:*:snapshot:*",
+        "arn:aws:rds:*:*:cluster-snapshot:*",
+        "arn:aws:rds::*:global-cluster:*"
+      ]
+    },
+    {
+      "Sid": "RdsManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "rds:ModifyDBInstance",
+        "rds:DeleteDBInstance",
+        "rds:RebootDBInstance",
+        "rds:CreateDBInstance",
+        "rds:ModifyDBCluster",
+        "rds:DeleteDBCluster",
+        "rds:ModifyDBSubnetGroup",
+        "rds:DeleteDBSubnetGroup",
+        "rds:ModifyDBParameterGroup",
+        "rds:ResetDBParameterGroup",
+        "rds:DeleteDBParameterGroup",
+        "rds:ModifyDBClusterParameterGroup",
+        "rds:ResetDBClusterParameterGroup",
+        "rds:DeleteDBClusterParameterGroup",
+        "rds:ModifyOptionGroup",
+        "rds:DeleteOptionGroup",
+        "rds:ModifyDBClusterEndpoint",
+        "rds:DeleteDBClusterEndpoint",
+        "rds:AddRoleToDBInstance",
+        "rds:RemoveRoleFromDBInstance",
+        "rds:AddRoleToDBCluster",
+        "rds:RemoveRoleFromDBCluster",
+        "rds:StartActivityStream",
+        "rds:StopActivityStream",
+        "rds:AddTagsToResource",
+        "rds:RemoveTagsFromResource"
+      ],
+      "Resource": [
+        "arn:aws:rds:*:*:db:*",
+        "arn:aws:rds:*:*:cluster:*",
+        "arn:aws:rds:*:*:subgrp:*",
+        "arn:aws:rds:*:*:pg:*",
+        "arn:aws:rds:*:*:cluster-pg:*",
+        "arn:aws:rds:*:*:og:*",
+        "arn:aws:rds:*:*:cluster-endpoint:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "RdsFinalSnapshot",
+      "Effect": "Allow",
+      "Action": [
+        "rds:DeleteDBCluster"
+      ],
+      "Resource": "arn:aws:rds:*:*:cluster-snapshot:*"
+    },
+    {
+      "Sid": "PassDatabaseRoles",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": [
+            "rds.amazonaws.com",
+            "monitoring.rds.amazonaws.com"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "RdsManagedSecret",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:CreateSecret",
+        "secretsmanager:TagResource",
+        "secretsmanager:RotateSecret",
+        "secretsmanager:CancelRotateSecret"
+      ],
+      "Resource": "arn:aws:secretsmanager:*:*:secret:rds!*"
+    },
+    {
+      "Sid": "SecurityGroupCreateTagged",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSecurityGroup",
+      "Resource": "arn:aws:ec2:*:*:security-group/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "SecurityGroupRuleCreateTagged",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:AuthorizeSecurityGroupEgress"
+      ],
+      "Resource": "arn:aws:ec2:*:*:security-group-rule/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "SecurityGroupInAnyVpc",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSecurityGroup",
+      "Resource": "arn:aws:ec2:*:*:vpc/*"
+    },
+    {
+      "Sid": "SecurityGroupTagOnCreate",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": [
+        "arn:aws:ec2:*:*:security-group/*",
+        "arn:aws:ec2:*:*:security-group-rule/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "ec2:CreateAction": [
+            "CreateSecurityGroup",
+            "AuthorizeSecurityGroupIngress",
+            "AuthorizeSecurityGroupEgress"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SecurityGroupManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DeleteSecurityGroup",
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:AuthorizeSecurityGroupEgress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupEgress",
+        "ec2:ModifySecurityGroupRules",
+        "ec2:UpdateSecurityGroupRuleDescriptionsIngress",
+        "ec2:UpdateSecurityGroupRuleDescriptionsEgress",
+        "ec2:CreateTags",
+        "ec2:DeleteTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:*:*:security-group/*",
+        "arn:aws:ec2:*:*:security-group-rule/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "SecurityGroupRulePrefixLists",
+      "Effect": "Allow",
+      "Action": "ec2:ModifySecurityGroupRules",
+      "Resource": "arn:aws:ec2:*:*:prefix-list/*"
+    },
+    {
+      "Sid": "LogGroupCreateOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:TagResource",
+        "logs:TagLogGroup"
+      ],
+      "Resource": "arn:aws:logs:*:*:log-group:/aws/rds/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "LogGroupManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "logs:DeleteLogGroup",
+        "logs:PutRetentionPolicy",
+        "logs:DeleteRetentionPolicy",
+        "logs:AssociateKmsKey",
+        "logs:DisassociateKmsKey",
+        "logs:TagResource",
+        "logs:UntagResource",
+        "logs:TagLogGroup",
+        "logs:UntagLogGroup"
+      ],
+      "Resource": "arn:aws:logs:*:*:log-group:/aws/rds/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "ScalingTargetCreateTagged",
+      "Effect": "Allow",
+      "Action": [
+        "application-autoscaling:RegisterScalableTarget",
+        "application-autoscaling:TagResource"
+      ],
+      "Resource": "arn:aws:application-autoscaling:*:*:scalable-target/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "ScalingManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "application-autoscaling:RegisterScalableTarget",
+        "application-autoscaling:DeregisterScalableTarget",
+        "application-autoscaling:PutScalingPolicy",
+        "application-autoscaling:DeleteScalingPolicy",
+        "application-autoscaling:TagResource",
+        "application-autoscaling:UntagResource"
+      ],
+      "Resource": "arn:aws:application-autoscaling:*:*:scalable-target/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "ServiceLinkedRole",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "iam:AWSServiceName": [
+            "rds.amazonaws.com",
+            "rds.application-autoscaling.amazonaws.com"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "KeepManagedByTag",
+      "Effect": "Deny",
+      "Action": [
+        "rds:RemoveTagsFromResource",
+        "ec2:DeleteTags",
+        "logs:UntagResource",
+        "logs:UntagLogGroup",
+        "application-autoscaling:UntagResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "managed-by"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "NoOtherManagedByValue",
+      "Effect": "Deny",
+      "Action": [
+        "rds:AddTagsToResource",
+        "ec2:CreateTags",
+        "logs:TagResource",
+        "logs:TagLogGroup",
+        "application-autoscaling:TagResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        },
+        "Null": {
+          "aws:RequestTag/managed-by": "false"
+        }
+      }
+    },
+    {
+      "Sid": "NoClaimingOthers",
+      "Effect": "Deny",
+      "Action": [
+        "rds:AddTagsToResource",
+        "ec2:CreateTags",
+        "logs:TagResource",
+        "logs:TagLogGroup",
+        "application-autoscaling:TagResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        },
+        "Null": {
+          "aws:ResourceTag/managed-by": "false"
+        }
+      }
+    }
+  ]
+}

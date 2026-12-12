@@ -1,0 +1,39 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Database
+metadata:
+  name: billing
+  namespace: default
+spec:
+  name: example-billing
+  provider: gcp
+  engine: postgres
+  engineVersion: "16"
+  storageGb: 50
+  highAvailability: true
+  databaseName: billing
+  username: billing
+  backupRetentionDays: 14
+  maintenanceWindow: { day: sunday, startTime: "05:00" }
+  deletionPolicy: Delete
+  tags:
+    team: payments
+  networkRef:
+    name: main              # a provider: gcp NetworkLookup: private IP on its network
+  gcp:
+    region: us-central1
+    postgresql:
+      tier: db-custom-2-7680
+      edition: ENTERPRISE
+      zone: us-central1-a
+      ipConfiguration: { ipv4Enabled: false, sslMode: ENCRYPTED_ONLY }
+      databaseFlags:
+      - { name: log_min_duration_statement, value: "500" }
+      insightsConfig: { queryStringLength: 2048 }
+      additionalDatabases:
+      - { name: reports, charset: UTF8, collation: en_US.UTF8 }
+      additionalUsers:
+      - { name: reporting }
+      iamUsers:
+      - { id: app, email: billing-app@my-project.iam.gserviceaccount.com }
+      readReplicas:
+      - { name: "0", zone: us-central1-b }

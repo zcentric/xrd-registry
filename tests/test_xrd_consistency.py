@@ -114,6 +114,10 @@ UNSCOPED = {
     'SecurityGroupRulePrefixLists': 'using (not changing) prefix lists',
     'LogDelivery': 'log delivery APIs have no resource',
     'ServiceLinkedRole': 'scoped by iam:AWSServiceName',
+    'RdsUseReferencedResources': 'using (not changing) subnet/parameter/option groups, snapshots, the parent cluster',
+    'RdsFinalSnapshot': 'the final cluster snapshot does not exist before the delete',
+    'PassDatabaseRoles': 'iam:PassRole to the monitoring / feature roles the consumer names (scoped by iam:PassedToService)',
+    'RdsManagedSecret': 'RDS-managed master secrets carry RDS tags, not ours (scoped by the rds! name prefix)',
     'SubscriptionsUntaggable': 'SNS subscriptions cannot be tagged (creating one is scoped by its topic: sns:Subscribe)',
 }
 READ = ('Describe', 'Get', 'List')

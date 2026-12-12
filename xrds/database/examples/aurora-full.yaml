@@ -1,0 +1,42 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Database
+metadata:
+  name: search
+  namespace: default
+spec:
+  name: example-search
+  provider: aws
+  engine: mysql
+  aurora: true
+  engineVersion: "8.0.mysql_aurora.3.08.0"
+  databaseName: search
+  username: search
+  backupRetentionDays: 7
+  maintenanceWindow: { day: saturday, startTime: "03:00" }
+  deletionPolicy: Force
+  tags:
+    team: search
+  networkRef:
+    name: main
+  aws:
+    region: us-east-1
+    aurora:
+      clusterInstanceClass: db.r6g.large
+      instances:
+        writer: { promotionTier: 0 }
+        reader: { instanceClass: db.r6g.xlarge, promotionTier: 1 }
+      endpoints:
+        analytics: { identifier: example-search-analytics, type: READER, staticMembers: [example-search-reader] }
+      securityGroupIngressRules:
+        vpc: { cidrIpv4: 10.0.0.0/16, description: from the VPC }
+      clusterParameterGroup:
+        family: aurora-mysql8.0
+        parameters:
+        - { name: character_set_server, value: utf8mb4, applyMethod: pending-reboot }
+      enabledCloudwatchLogsExports: [audit, error]
+      createCloudwatchLogGroup: true
+      autoscalingEnabled: true
+      autoscalingMinCapacity: 1
+      autoscalingMaxCapacity: 4
+      clusterTags:
+        tier: search

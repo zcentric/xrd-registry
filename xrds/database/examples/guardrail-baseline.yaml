@@ -1,0 +1,37 @@
+# Suggested baseline for Database. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: database-baseline
+spec:
+  target:
+    kind: Database
+  locked:
+    # customer-managed keys for storage: uncomment with your keys (one region per Guardrail for AWS; scope it
+    # with namespaceSelector), or use encryptionKeyRef: { name: platform-key } for a KeyLookup per namespace.
+    # encryptionKey:
+    #   aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+    #   gcp: projects/my-project/locations/us-central1/keyRings/platform/cryptoKeys/databases
+    aws:
+      instance:
+        storageEncrypted: true            # encrypted at rest (the AWS-managed key unless a customer key is set)
+        publiclyAccessible: false         # no public endpoint
+        autoMinorVersionUpgrade: true     # security patches land in the maintenance window
+        copyTagsToSnapshot: true
+      aurora:
+        storageEncrypted: true
+        copyTagsToSnapshot: true
+    gcp:
+      postgresql:
+        ipConfiguration:
+          sslMode: ENCRYPTED_ONLY         # TLS on every connection
+      mysql:
+        ipConfiguration:
+          sslMode: ENCRYPTED_ONLY
+  defaults:
+    backupRetentionDays: 7                # daily automated backups kept a week
+  forbidden: {}
+  deletionPolicy:
+    allowed: [Retain, Delete]             # Force would skip the final snapshot / backup
+    default: Retain
+  exceptions: []

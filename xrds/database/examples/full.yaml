@@ -1,0 +1,42 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Database
+metadata:
+  name: billing
+  namespace: default
+spec:
+  name: example-billing
+  provider: aws
+  engine: mysql
+  engineVersion: "8.0.39"
+  storageGb: 50
+  highAvailability: true
+  databaseName: billing
+  username: billing
+  port: 3307
+  backupRetentionDays: 14
+  maintenanceWindow: { day: sunday, startTime: "05:00" }
+  deletionPolicy: Delete
+  tags:
+    team: payments
+  networkRef:
+    name: main              # a NetworkLookup in this namespace
+  aws:
+    region: us-east-1
+    instance:
+      instanceClass: db.t4g.small
+      storageType: gp3
+      maxAllocatedStorage: 200
+      iamDatabaseAuthenticationEnabled: true
+      performanceInsightsEnabled: true
+      enabledCloudwatchLogsExports: [error, slowquery]
+      createCloudwatchLogGroup: true
+      cloudwatchLogGroupRetentionInDays: 30
+      parameters:
+      - { name: character_set_server, value: utf8mb4 }
+      - { name: slow_query_log, value: "1" }
+      options:
+      - optionName: MARIADB_AUDIT_PLUGIN
+        optionSettings:
+        - { name: SERVER_AUDIT_EVENTS, value: CONNECT }
+      dbInstanceTags:
+        tier: primary

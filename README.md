@@ -14,6 +14,7 @@ cross-cloud spec in your Helm chart, platform policy enforced underneath.
 | [Cache](xrds/cache/README.md) | aws, gcp | resource (needs a NetworkLookup) | README, USAGE, IAM, TROUBLESHOOTING |
 | [Queue](xrds/queue/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
 | [Topic](xrds/topic/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
+| [Database](xrds/database/README.md) | aws (RDS, Aurora), gcp (Cloud SQL) | resource | README, USAGE, IAM, TROUBLESHOOTING |
 | [NetworkLookup](xrds/networklookup/README.md) | aws, gcp | data source | README, USAGE, IAM, TROUBLESHOOTING |
 | [KeyLookup](xrds/keylookup/README.md) | aws, gcp | data source | README, USAGE, IAM, TROUBLESHOOTING |
 | [Guardrail](xrds/guardrail/README.md) | — | platform policy (cluster-scoped) | README, USAGE, IAM, TROUBLESHOOTING |
@@ -44,6 +45,7 @@ The chart does **not** install them; copy and adapt.
 | [Cache](xrds/cache/examples/guardrail-baseline.yaml) | TLS in transit, auth, high availability, AWS at-rest encryption and its own security group, no `preferred` TLS mode, no EOL engines (2.8–5.0), `deletionPolicy` Retain or Delete | Sunday 06:00 maintenance window with pending updates applied, daily snapshots (AWS 7 days, GCP Redis RDB every 12h), `Retain` | [USAGE](xrds/cache/USAGE.md#baseline-guardrail) |
 | [Queue](xrds/queue/examples/guardrail-baseline.yaml) | AWS encryption at rest (SQS-managed unless a key is set), no `allowAll` redrive into a dead-letter queue, no project-wide Pub/Sub grants from a queue (GCP), `deletionPolicy` Retain or Delete | a dead-letter queue after 5 deliveries, kept 14 days on AWS, `Retain` | [USAGE](xrds/queue/USAGE.md#baseline-guardrail) |
 | [Topic](xrds/topic/examples/guardrail-baseline.yaml) | SHA256 message signatures (AWS), no project-wide Pub/Sub grants from a topic (GCP), `deletionPolicy` Retain or Delete | AWS encryption at rest with `alias/aws/sns` unless a key is set, `Retain` | [USAGE](xrds/topic/USAGE.md#baseline-guardrail) |
+| [Database](xrds/database/examples/guardrail-baseline.yaml) | AWS encryption at rest, no public endpoint, automatic minor upgrades, tags copied to snapshots; GCP TLS-only connections; `deletionPolicy` Retain or Delete | 7 days of automated backups, `Retain` | [USAGE](xrds/database/USAGE.md#baseline-guardrail) |
 
 GCP Memcached has neither TLS nor auth, so the Cache baseline rejects it unless an
 exception ignores `transitEncryption` and `auth` and the cache sets both to `false`.

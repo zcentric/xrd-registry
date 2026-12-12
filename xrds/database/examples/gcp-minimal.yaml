@@ -1,0 +1,12 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Database
+metadata:
+  name: orders
+  namespace: default
+spec:
+  name: example-orders
+  provider: gcp
+  engine: postgres
+  engineVersion: "16"
+  gcp:
+    region: us-central1

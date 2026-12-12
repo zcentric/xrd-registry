@@ -1,0 +1,20 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Database
+metadata:
+  name: catalog
+  namespace: default
+spec:
+  name: example-catalog
+  provider: aws
+  engine: postgres
+  aurora: true
+  engineVersion: "16.4"
+  databaseName: app
+  username: app
+  highAvailability: true      # a writer and a reader
+  networkRef:
+    name: main                # a NetworkLookup in this namespace: subnet group + security group in its VPC
+  aws:
+    region: us-east-1
+    aurora:
+      clusterInstanceClass: db.r6g.large

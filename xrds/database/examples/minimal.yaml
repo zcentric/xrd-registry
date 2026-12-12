@@ -1,0 +1,17 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Database
+metadata:
+  name: orders
+  namespace: default
+spec:
+  name: example-orders
+  provider: aws
+  engine: postgres
+  engineVersion: "16.4"
+  storageGb: 20
+  databaseName: app
+  username: app
+  aws:
+    region: us-east-1
+    instance:
+      instanceClass: db.t4g.micro
