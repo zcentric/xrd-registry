@@ -1,0 +1,10 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: NetworkLookup
+metadata:
+  name: main
+  namespace: default
+spec:
+  provider: gcp
+  gcp:
+    name: main               # the VPC network's name
+    project: net-host-proj   # optional: a Shared VPC host project; default the registry setting gcpProject

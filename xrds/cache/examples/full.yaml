@@ -9,26 +9,28 @@ spec:
   deletionPolicy: Delete          # final snapshot example-orders-final is taken on delete
   tags:
     team: orders
+  # shared by every cloud: the same spec works with provider: gcp plus a gcp block
+  region: us-east-1
+  engine: valkey
+  engineVersion: "8.0"
+  transitEncryption: true
+  highAvailability: true
+  replicas: 1
+  parameters:
+    maxmemory-policy: allkeys-lru
+  maintenanceWindow:
+    day: sunday
+    startTime: "05:00"
+  networkRef:
+    name: main
+    subnets: private              # default: elasticache subnets if the VPC has them, else private
   aws:
-    region: us-east-1
-    networkRef:
-      name: main
-      subnets: private            # default: elasticache subnets if the VPC has them, else private
-    engine: valkey
-    engineVersion: "8.0"
     nodeType: cache.r7g.large
-    numCacheClusters: 2
-    multiAzEnabled: true
     authTokenSecretRef:           # kubectl create secret generic orders-cache-auth --from-literal=token=...
       name: orders-cache-auth
       key: token
-    createParameterGroup: true
-    parameterGroupFamily: valkey8
-    parameters:
-    - { name: maxmemory-policy, value: allkeys-lru }
     snapshotRetentionLimit: 7
     snapshotWindow: "03:00-05:00"
-    maintenanceWindow: "sun:05:00-sun:07:00"
     securityGroupRules:
       app:
         description: from the app subnets

@@ -6,8 +6,8 @@ metadata:
 spec:
   name: example-sessions
   provider: aws
+  region: us-east-1
+  networkRef:
+    name: main            # a NetworkLookup in this namespace
   aws:
-    region: us-east-1
     nodeType: cache.t4g.micro
-    networkRef:
-      name: main          # a NetworkLookup in this namespace

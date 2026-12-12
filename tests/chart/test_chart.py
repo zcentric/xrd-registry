@@ -34,6 +34,6 @@ def test_function_runtime_config_enables_packages():
 def test_settings_and_namespace_read():
     docs = template('aws.accountId=000000000000')
     cm = next(d for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'xrd-registry-settings')
-    assert cm['data'] == {'awsAccountId': '000000000000', 'awsPartition': 'aws'}
+    assert cm['data'] == {'awsAccountId': '000000000000', 'awsPartition': 'aws', 'gcpProject': ''}
     role = next(d for d in docs if d['kind'] == 'ClusterRole')
     assert role['metadata']['labels']['rbac.crossplane.io/aggregate-to-crossplane'] == 'true'

@@ -81,11 +81,11 @@ def test_minimal_replication_group():
 def test_network_tier_choice_and_explicit_override():
     no_cache_tier = [NS, network(elasticacheSubnets=[])]
     assert fp(run(xr(), CACHE, cluster=no_cache_tier), 'subnet-group')['subnetIds'] == ['sub-p1', 'sub-p2']
-    out = run(xr({'networkRef': {'name': 'main', 'subnets': 'private'}}), CACHE, cluster=CLUSTER)
+    out = run(xr(networkRef={'name': 'main', 'subnets': 'private'}), CACHE, cluster=CLUSTER)
     assert fp(out, 'subnet-group')['subnetIds'] == ['sub-p1', 'sub-p2']
     out = run(xr({'subnetIds': ['sub-x'], 'vpcId': 'vpc-x'}), CACHE, cluster=CLUSTER)
     assert fp(out, 'subnet-group')['subnetIds'] == ['sub-x'] and fp(out, 'security-group')['vpcId'] == 'vpc-x'
-    out = run(xr({'networkRef': {'name': 'main', 'subnets': 'intra'}}), CACHE, cluster=CLUSTER)
+    out = run(xr(networkRef={'name': 'main', 'subnets': 'intra'}), CACHE, cluster=CLUSTER)
     assert 'no intra subnets' in fatal(out)[0]
 
 
@@ -185,3 +185,52 @@ def test_org_tags_win_and_reserved_rejected():
     assert fatal(run(xr(tags={'managed-by': 'me'}), CACHE, cluster=CLUSTER))
     out = run(xr({'securityGroupTags': {'managed-by': 'me', 'tier': 'cache'}}), CACHE, cluster=CLUSTER)
     assert fp(out, 'security-group')['tags']['managed-by'] == 'crossplane' and fp(out, 'security-group')['tags']['tier'] == 'cache'
+
+
+# --- root fields (spec.region, engine, ...) mapped to AWS; GCP side in test_cache_gcp_render.py ---------------
+
+def test_root_fields_map_to_aws():
+    rg = fp(render(xr(engine='redis', engineVersion='7.1', transitEncryption=False, highAvailability=True, replicas=2,
+                      maintenanceWindow={'day': 'sunday', 'startTime': '23:30'})), 'replication-group')
+    assert rg['engine'] == 'redis' and rg['engineVersion'] == '7.1' and rg['transitEncryptionEnabled'] is False
+    assert rg['multiAzEnabled'] is True and rg['automaticFailoverEnabled'] is True and rg['numCacheClusters'] == 3
+    assert rg['maintenanceWindow'] == 'sun:23:30-mon:00:30'
+    rg = fp(render(xr(clusterMode=True, shards=3, replicas=1)), 'replication-group')
+    assert rg['numNodeGroups'] == 3 and rg['replicasPerNodeGroup'] == 1 and 'numCacheClusters' not in rg
+
+
+def test_root_parameters_create_a_group_merged_with_aws_parameters():
+    out = render(xr({'parameters': [{'name': 'maxmemory-policy', 'value': 'noeviction'}]}, engineVersion='7.1',
+                    parameters={'maxmemory-policy': 'allkeys-lru', 'timeout': '300'}))
+    assert fp(out, 'parameter-group-redis7')['parameter'] == [{'name': 'timeout', 'value': '300'},
+                                                              {'name': 'maxmemory-policy', 'value': 'noeviction'}]
+    assert 'pick the parameter group family' in fatal(run(xr(parameters={'timeout': '300'}), CACHE, cluster=CLUSTER))[0]
+
+
+def test_root_memcached_is_a_standalone_cluster():
+    out = render(xr(engine='memcached', engineVersion='1.6'))
+    assert 'replication-group' not in out['resources']
+    cl = fp(out, 'cluster')
+    assert cl['engine'] == 'memcached' and cl['engineVersion'] == '1.6.22' and cl['port'] == 11211
+    assert 'no replicas' in fatal(run(xr(engine='memcached', replicas=1), CACHE, cluster=CLUSTER))[0]
+
+
+def test_aws_field_wins_over_root():
+    rg = fp(render(xr({'engineVersion': '7.1', 'region': 'eu-west-1'}, engineVersion='7.0')), 'replication-group')
+    assert rg['engineVersion'] == '7.1' and rg['region'] == 'eu-west-1'
+
+
+def test_high_availability_needs_a_replica():
+    assert 'needs at least one replica' in fatal(run(xr(highAvailability=True), CACHE, cluster=CLUSTER))[0]
+
+
+def test_root_transit_lock_binds_aws_field():
+    g = example('guardrail-baseline')
+    bad = fatal(run(xr({'transitEncryptionEnabled': False}), CACHE, cluster=CLUSTER + [g]))
+    assert 'spec.aws.transitEncryptionEnabled is False, but spec.transitEncryption is locked by Guardrail cache-baseline' in bad[0]
+    assert fatal(run(xr(transitEncryption=False), CACHE, cluster=CLUSTER + [g]))
+
+
+def test_portable_endpoint_status():
+    st = render(example('minimal'))['xr']['status']
+    assert st['endpoint'] == {'address': 'replication-group.cache', 'port': 6379}

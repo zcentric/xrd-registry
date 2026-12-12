@@ -4,13 +4,16 @@
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `spec.provider` | yes | `aws`. |
+| `spec.provider` | yes | `aws` or `gcp`. |
 | `spec.aws.region` | yes | region to search |
 | `spec.aws.vpcId` | one of | the VPC id |
 | `spec.aws.vpcTags` | one of | tags the VPC must all carry, e.g. `{Name: prod}` |
 | `spec.aws.subnetSuffixes.<tier>` | no | the Name-tag suffix of each tier. Defaults: `public`, `private`, `db` (database), `elasticache`, `intra`, `redshift`, `outpost` |
 
-Set `vpcId`, `vpcTags`, or both (both must then match). No shared `name`, `tags` or
+| `spec.gcp.name` | yes (gcp) | the VPC network's name |
+| `spec.gcp.project` | no | project the network is in (a Shared VPC host). Default: the registry setting `gcpProject` (chart value `gcp.project`) |
+
+On AWS set `vpcId`, `vpcTags`, or both (both must then match). No shared `name`, `tags` or
 `deletionPolicy`, because it owns nothing.
 
 ## Examples
@@ -109,8 +112,17 @@ spec:
 Subnets are listed in AZ order, then CIDR. A subnet with no route-table association reports
 the main route table.
 
+`status.gcp` takes the names of the `terraform-google-modules/network` outputs, camelCased:
+
+| Field | Module output |
+|-------|---------------|
+| `networkName`, `networkId` (`projects/<p>/global/networks/<name>`), `networkSelfLink`, `projectId` | `network_name`, `network_id`, `network_self_link`, `project_id` |
+| `subnetsNames`, `subnetsIds`, `subnetsIps`, `subnetsRegions`, `subnetsSelfLinks`, `subnetsPrivateAccess`, `subnetsSecondaryRanges` | `subnets_*`, one entry per subnet, in region then name order |
+
+A `Cache` on GCP uses `networkId` (and `networkName`/`projectId` for Valkey).
+
 ## Deletion
 
-Deleting a `NetworkLookup` deletes nothing in AWS. XRs that reference it keep their
+Deleting a `NetworkLookup` deletes nothing in the cloud. XRs that reference it keep their
 resources and last-known values, and report `Waiting for NetworkLookup <name>: not found`
 until it is back.

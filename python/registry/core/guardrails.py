@@ -21,6 +21,7 @@ class Evaluation:
     invalid: list[str] = field(default_factory=list)
     applied: list[str] = field(default_factory=list)
     exceptions: list[str] = field(default_factory=list)
+    locks: dict = field(default_factory=dict)   # enforced locks: path -> (value, guardrail name)
 
     @property
     def ok(self) -> bool:
@@ -127,7 +128,7 @@ def evaluate(spec: dict, name: str, namespace: str, ns_labels: dict,
     ev = Evaluation(effective=copy.deepcopy(spec), deletion_policy=DEFAULT_DELETION)
     xr_name = spec.get('name', '')
 
-    locks: dict[str, tuple] = {}      # path -> (value, guardrail)
+    locks = ev.locks                  # path -> (value, guardrail)
     as_defaults: dict[str, object] = {}
     forbidden: list[tuple] = []       # (path, values, guardrail)
     dp_allowed: list[tuple] = []      # (set, guardrail)

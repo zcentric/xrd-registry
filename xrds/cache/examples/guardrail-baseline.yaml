@@ -7,10 +7,12 @@ spec:
   target:
     kind: Cache
   locked:
+    # TLS in transit on every cloud. Binds the cloud fields it maps to (aws.transitEncryptionEnabled,
+    # gcp.<product>.transitEncryptionMode). GCP Memcached has no TLS, so this rejects it: add an exception to allow it.
+    transitEncryption: true
     aws:
-      # encrypted at rest and in transit, always
+      # encrypted at rest, always (GCP always encrypts at rest)
       atRestEncryptionEnabled: true
-      transitEncryptionEnabled: true
       # the cache gets its own security group (rules are explicit in the XR)
       createSecurityGroup: true
   defaults:

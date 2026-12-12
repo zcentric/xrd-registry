@@ -5,6 +5,9 @@ Usage:
   hack/tfschema.py <inputs.json> <reference.yaml> <cloud>             # prints YAML for spec.<cloud>
   hack/tfschema.py <inputs.json> <reference.yaml> <cloud> defaults    # module defaults -> MODULE_DEFAULTS
   inputs.json = `curl .../v1/modules/<ns>/<name>/<provider>/<version> | jq .root.inputs`
+  <cloud> may be `gcp:<submodule>` for a cloud modelled as one sub-block per submodule
+  (reference.yaml variables carry `submodule:`, fields `<block>.<field>`; "" = root module);
+  inputs.json is then `jq '.submodules[] | select(.path == "modules/<submodule>") | .inputs'`.
 
 Only variables marked `supported` in reference.yaml are emitted, under their `field` name.
 Nested object keys are camelCased like top-level ones. No `default:` is emitted (defaults
@@ -145,12 +148,21 @@ def parse_default(raw):
         return raw
 
 
+def variables(reference: dict, cloud: str) -> list[dict]:
+    """Supported variables of `cloud` (or `cloud:submodule`), fields relative to the sub-block."""
+    cloud, _, sub = cloud.partition(':')
+    out = []
+    for v in reference['clouds'][cloud]['variables']:
+        if v['status'] != 'supported' or ('submodule' in v and v['submodule'] != sub):
+            continue
+        out.append({**v, 'field': v['field'].split('.', 1)[1]} if 'submodule' in v else v)
+    return out
+
+
 def cloud_schema(inputs: list[dict], reference: dict, cloud: str) -> dict:
     by_name = {i['name']: i for i in inputs}
     props = {}
-    for v in reference['clouds'][cloud]['variables']:
-        if v['status'] != 'supported':
-            continue
+    for v in variables(reference, cloud):
         inp = by_name[v['name']]
         node = parse_type(inp['type'])
         desc = (inp.get('description') or '').strip()
@@ -173,11 +185,10 @@ def module_defaults(inputs: list[dict], reference: dict, cloud: str) -> dict:
             return [camel_keys(i) for i in x]
         return x
     out = {}
-    for v in reference['clouds'][cloud]['variables']:
-        if v['status'] == 'supported':
-            d = parse_default(by_name[v['name']].get('default'))
-            if d not in (None, {}, []):
-                out[v['field']] = camel_keys(d)
+    for v in variables(reference, cloud):
+        d = parse_default(by_name[v['name']].get('default'))
+        if d not in (None, {}, []):
+            out[v['field']] = camel_keys(d)
     return out
 
 

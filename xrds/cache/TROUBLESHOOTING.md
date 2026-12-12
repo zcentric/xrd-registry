@@ -9,6 +9,7 @@ $K describe caches.platform.zcentric.com <xr> -n <ns>   # status.message, condit
 $K get networklookups.platform.zcentric.com -n <ns>     # the network it depends on
 $K get managed -n <ns>                                  # composed MRs
 $K describe replicationgroups.elasticache.aws.m.upbound.io <mr> -n <ns>   # provider error from AWS
+$K describe instances.redis.gcp.m.upbound.io <mr> -n <ns>  # GCP: also clusters.redis…, instances.memorystore…, instances.memcache…
 ```
 
 ## Common states
@@ -17,10 +18,20 @@ $K describe replicationgroups.elasticache.aws.m.upbound.io <mr> -n <ns>   # prov
 |---------------------|-------|-----|
 | `Waiting for NetworkLookup <name>: not found` | no `NetworkLookup` of that name in the namespace | create it, or fix `networkRef.name` |
 | `Waiting for NetworkLookup <name>: 0 VPCs match …` | the lookup finds no VPC (or several) | fix the lookup's `vpcId`/`vpcTags`; see networklookup TROUBLESHOOTING |
-| `InvalidSpec: aws.networkRef: NetworkLookup <name> has no <tier> subnets` | the VPC has no subnets in that tier | set `networkRef.subnets` to a tier the lookup lists, or set `subnetIds` |
-| `set networkRef or subnetIds …` / `set networkRef or vpcId …` (rejected at apply) | no network given | add `networkRef` |
+| `InvalidSpec: spec.networkRef: NetworkLookup <name> has no <tier> subnets` | the VPC has no subnets in that tier | set `networkRef.subnets` to a tier the lookup lists, or set `aws.subnetIds` |
+| `InvalidSpec: spec.networkRef: NetworkLookup <name> has no GCP network` | `provider: gcp` cache pointing at an AWS lookup | point it at a `provider: gcp` NetworkLookup |
+| `set networkRef or aws.subnetIds …` / `set networkRef or aws.vpcId …` (rejected at apply) | no network given | add `networkRef` |
+| `gcp.<product> is for engine …` (rejected at apply) | the `gcp` sub-block doesn't match `engine`/`clusterMode` | use the sub-block for the product: redis → `redis`, redis + clusterMode → `redisCluster`, valkey → `valkey`, memcached → `memcache` |
+| `InvalidSpec: spec.engineVersion: GCP Memorystore for Redis Cluster has no version field` | `engineVersion` with `clusterMode` on GCP | leave `engineVersion` unset for GCP Redis Cluster |
+| `InvalidSpec: spec.engineVersion '<v>': expected "MAJOR.MINOR"` | the root version isn't `"7.2"`-shaped | use `"MAJOR.MINOR"`, or set the cloud's own version field |
+| `InvalidSpec: spec.transitEncryption: true is not supported … on GCP Memorystore for Memcached` | Memcached on GCP has no TLS; often the baseline Guardrail's lock | use another engine, or ask the platform team for an exception |
+| `InvalidSpec: spec.replicas: memcached has no replicas …` | replicas with memcached | size with `aws.numCacheNodes` / `gcp.memcache.nodeCount` |
+| `InvalidSpec: spec.highAvailability / aws.multiAzEnabled needs at least one replica` | Multi-AZ on AWS with one node | set `replicas: 1` or more |
+| `InvalidSpec: spec.parameters needs spec.engineVersion …` | AWS needs a version to pick the parameter group family | set `engineVersion` or `aws.parameterGroupFamily` |
+| `InvalidSpec: … the registry setting gcpProject … is required for Valkey` | no project for the PSC connection | set chart value `gcp.project` |
+| `GuardrailViolation: spec.<cloud field> is …, but spec.<root field> is locked …` | a cloud field contradicts a locked root field (e.g. `aws.transitEncryptionEnabled: false` under `transitEncryption: true`) | drop the cloud field, or set it to what the lock maps to |
 | `authTokenSecretRef needs transitEncryptionEnabled` | AUTH needs TLS | drop `transitEncryptionEnabled: false` |
-| `GuardrailViolation: aws.<field> …` | a locked field set differently (e.g. `atRestEncryptionEnabled: false`), a forbidden value (`transitEncryptionMode: preferred`), or a deletionPolicy that isn't allowed | change the XR, or ask the platform team for an exception in the named Guardrail |
+| `GuardrailViolation: spec.aws.<field> …` | a locked field set differently (e.g. `atRestEncryptionEnabled: false`), a forbidden value (`transitEncryptionMode: preferred`), or a deletionPolicy that isn't allowed | change the XR, or ask the platform team for an exception in the named Guardrail |
 | `GuardrailConflict` / `GuardrailInvalid` | two Guardrails disagree, or one is broken | platform team: `kubectl get guardrails`, read status |
 | `ReservedTag: …` | `spec.tags` sets `managed-by`, `xr-namespace` or `xr-name` | remove those keys |
 | `Unready resources: replication-group` for 10+ minutes | normal on real AWS: replication groups take 5–15 minutes; longer means the provider gets an error | `describe` the `ReplicationGroup` MR |

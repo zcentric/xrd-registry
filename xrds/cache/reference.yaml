@@ -271,3 +271,440 @@ clouds:
       field: vpcId
       status: supported
       mrField: SecurityGroup.spec.forProvider.vpcId
+  gcp:
+    module: terraform-google-modules/memorystore/google
+    version: 16.4.1
+    # One sub-block per product (submodule): "" = the root module (Memorystore for Redis).
+    variables:
+    - submodule: ""
+      name: alternative_location_id
+      field: redis.alternativeLocationId
+      status: supported
+      mrField: redis Instance.spec.forProvider.alternativeLocationId
+    - submodule: ""
+      name: auth_enabled
+      field: redis.authEnabled
+      status: supported
+      mrField: redis Instance.spec.forProvider.authEnabled
+    - submodule: ""
+      name: authorized_network
+      field: redis.authorizedNetwork
+      status: supported
+      mrField: redis Instance.spec.forProvider.authorizedNetwork
+    - submodule: ""
+      name: connect_mode
+      field: redis.connectMode
+      status: supported
+      mrField: redis Instance.spec.forProvider.connectMode
+    - submodule: ""
+      name: customer_managed_key
+      field: redis.customerManagedKey
+      status: supported
+      mrField: redis Instance.spec.forProvider.customerManagedKey
+    - submodule: ""
+      name: display_name
+      field: redis.displayName
+      status: supported
+      mrField: redis Instance.spec.forProvider.displayName
+    - submodule: ""
+      name: enable_apis
+      status: unsupported
+      reason: "the platform enables APIs, not an XR"
+    - submodule: ""
+      name: labels
+      status: unsupported
+      reason: "shared field: spec.tags"
+    - submodule: ""
+      name: location_id
+      field: redis.locationId
+      status: supported
+      mrField: redis Instance.spec.forProvider.locationId
+    - submodule: ""
+      name: maintenance_policy
+      field: redis.maintenancePolicy
+      status: supported
+      mrField: redis Instance.spec.forProvider.maintenancePolicy
+    - submodule: ""
+      name: memory_size_gb
+      field: redis.memorySizeGb
+      status: supported
+      mrField: redis Instance.spec.forProvider.memorySizeGb
+    - submodule: ""
+      name: name
+      status: unsupported
+      reason: "shared field: spec.name"
+    - submodule: ""
+      name: persistence_config
+      field: redis.persistenceConfig
+      status: supported
+      mrField: redis Instance.spec.forProvider.persistenceConfig
+    - submodule: ""
+      name: project_id
+      status: unsupported
+      reason: "the provider's project (setting gcpProject), like the AWS account"
+    - submodule: ""
+      name: read_replicas_mode
+      field: redis.readReplicasMode
+      status: supported
+      mrField: redis Instance.spec.forProvider.readReplicasMode
+    - submodule: ""
+      name: redis_configs
+      field: redis.redisConfigs
+      status: supported
+      mrField: redis Instance.spec.forProvider.redisConfigs
+    - submodule: ""
+      name: redis_version
+      field: redis.redisVersion
+      status: supported
+      mrField: redis Instance.spec.forProvider.redisVersion
+    - submodule: ""
+      name: region
+      field: redis.region
+      status: supported
+      mrField: redis Instance.spec.forProvider.region
+    - submodule: ""
+      name: replica_count
+      field: redis.replicaCount
+      status: supported
+      mrField: redis Instance.spec.forProvider.replicaCount
+    - submodule: ""
+      name: reserved_ip_range
+      field: redis.reservedIpRange
+      status: supported
+      mrField: redis Instance.spec.forProvider.reservedIpRange
+    - submodule: ""
+      name: secondary_ip_range
+      field: redis.secondaryIpRange
+      status: supported
+      mrField: redis Instance.spec.forProvider.secondaryIpRange
+    - submodule: ""
+      name: tier
+      field: redis.tier
+      status: supported
+      mrField: redis Instance.spec.forProvider.tier
+    - submodule: ""
+      name: transit_encryption_mode
+      field: redis.transitEncryptionMode
+      status: supported
+      mrField: redis Instance.spec.forProvider.transitEncryptionMode
+    - submodule: "redis-cluster"
+      name: authorization_mode
+      field: redisCluster.authorizationMode
+      status: supported
+      mrField: redis Cluster.spec.forProvider.authorizationMode
+    - submodule: "redis-cluster"
+      name: cluster_role
+      field: redisCluster.clusterRole
+      status: supported
+      mrField: redis Cluster.spec.forProvider.crossClusterReplicationConfig.clusterRole
+    - submodule: "redis-cluster"
+      name: deletion_protection_enabled
+      status: unsupported
+      reason: "shared field: spec.deletionPolicy (Retain turns it on)"
+    - submodule: "redis-cluster"
+      name: enable_apis
+      status: unsupported
+      reason: "the platform enables APIs, not an XR"
+    - submodule: "redis-cluster"
+      name: kms_key
+      field: redisCluster.kmsKey
+      status: supported
+      mrField: redis Cluster.spec.forProvider.kmsKey
+    - submodule: "redis-cluster"
+      name: labels
+      status: unsupported
+      reason: "shared field: spec.tags"
+    - submodule: "redis-cluster"
+      name: name
+      status: unsupported
+      reason: "shared field: spec.name"
+    - submodule: "redis-cluster"
+      name: network
+      field: redisCluster.network
+      status: supported
+      mrField: redis Cluster.spec.forProvider.pscConfigs[].network
+    - submodule: "redis-cluster"
+      name: node_type
+      field: redisCluster.nodeType
+      status: supported
+      mrField: redis Cluster.spec.forProvider.nodeType
+    - submodule: "redis-cluster"
+      name: persistence_config
+      field: redisCluster.persistenceConfig
+      status: supported
+      mrField: redis Cluster.spec.forProvider.persistenceConfig
+    - submodule: "redis-cluster"
+      name: primary_cluster
+      field: redisCluster.primaryCluster
+      status: supported
+      mrField: redis Cluster.spec.forProvider.crossClusterReplicationConfig.primaryCluster.cluster
+    - submodule: "redis-cluster"
+      name: project_id
+      status: unsupported
+      reason: "the provider's project (setting gcpProject), like the AWS account"
+    - submodule: "redis-cluster"
+      name: redis_configs
+      field: redisCluster.redisConfigs
+      status: supported
+      mrField: redis Cluster.spec.forProvider.redisConfigs
+    - submodule: "redis-cluster"
+      name: region
+      field: redisCluster.region
+      status: supported
+      mrField: redis Cluster.spec.forProvider.region
+    - submodule: "redis-cluster"
+      name: replica_count
+      field: redisCluster.replicaCount
+      status: supported
+      mrField: redis Cluster.spec.forProvider.replicaCount
+    - submodule: "redis-cluster"
+      name: secondary_clusters
+      field: redisCluster.secondaryClusters
+      status: supported
+      mrField: redis Cluster.spec.forProvider.crossClusterReplicationConfig.secondaryClusters[].cluster
+    - submodule: "redis-cluster"
+      name: service_connection_policies
+      field: redisCluster.serviceConnectionPolicies
+      status: supported
+      mrField: ServiceConnectionPolicy (one per entry)
+    - submodule: "redis-cluster"
+      name: shard_count
+      field: redisCluster.shardCount
+      status: supported
+      mrField: redis Cluster.spec.forProvider.shardCount
+    - submodule: "redis-cluster"
+      name: transit_encryption_mode
+      field: redisCluster.transitEncryptionMode
+      status: supported
+      mrField: redis Cluster.spec.forProvider.transitEncryptionMode
+    - submodule: "redis-cluster"
+      name: weekly_maintenance_window
+      field: redisCluster.weeklyMaintenanceWindow
+      status: supported
+      mrField: redis Cluster.spec.forProvider.maintenancePolicy.weeklyMaintenanceWindow
+    - submodule: "redis-cluster"
+      name: zone_distribution_config_mode
+      field: redisCluster.zoneDistributionConfigMode
+      status: supported
+      mrField: redis Cluster.spec.forProvider.zoneDistributionConfig.mode
+    - submodule: "redis-cluster"
+      name: zone_distribution_config_zone
+      field: redisCluster.zoneDistributionConfigZone
+      status: supported
+      mrField: redis Cluster.spec.forProvider.zoneDistributionConfig.zone
+    - submodule: "valkey"
+      name: authorization_mode
+      field: valkey.authorizationMode
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.authorizationMode
+    - submodule: "valkey"
+      name: automated_backup_config
+      field: valkey.automatedBackupConfig
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.automatedBackupConfig
+    - submodule: "valkey"
+      name: deletion_protection_enabled
+      status: unsupported
+      reason: "shared field: spec.deletionPolicy (Retain turns it on)"
+    - submodule: "valkey"
+      name: enable_apis
+      status: unsupported
+      reason: "the platform enables APIs, not an XR"
+    - submodule: "valkey"
+      name: engine_configs
+      field: valkey.engineConfigs
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.engineConfigs
+    - submodule: "valkey"
+      name: engine_version
+      field: valkey.engineVersion
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.engineVersion
+    - submodule: "valkey"
+      name: gcs_source
+      field: valkey.gcsSource
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.gcsSource.uris
+    - submodule: "valkey"
+      name: instance_id
+      status: unsupported
+      reason: "shared field: spec.name"
+    - submodule: "valkey"
+      name: instance_role
+      field: valkey.instanceRole
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.crossInstanceReplicationConfig.instanceRole
+    - submodule: "valkey"
+      name: kms_key
+      field: valkey.kmsKey
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.kmsKey
+    - submodule: "valkey"
+      name: labels
+      status: unsupported
+      reason: "shared field: spec.tags"
+    - submodule: "valkey"
+      name: location
+      field: valkey.location
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.location
+    - submodule: "valkey"
+      name: maintenance_version
+      field: valkey.maintenanceVersion
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.maintenanceVersion
+    - submodule: "valkey"
+      name: managed_backup_source
+      field: valkey.managedBackupSource
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.managedBackupSource.backup
+    - submodule: "valkey"
+      name: mode
+      field: valkey.mode
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.mode
+    - submodule: "valkey"
+      name: network
+      field: valkey.network
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.desiredPscAutoConnections[].network
+    - submodule: "valkey"
+      name: network_project
+      field: valkey.networkProject
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.desiredPscAutoConnections[].network
+    - submodule: "valkey"
+      name: node_type
+      field: valkey.nodeType
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.nodeType
+    - submodule: "valkey"
+      name: persistence_config
+      field: valkey.persistenceConfig
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.persistenceConfig
+    - submodule: "valkey"
+      name: primary_instance
+      field: valkey.primaryInstance
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.crossInstanceReplicationConfig.primaryInstance.instance
+    - submodule: "valkey"
+      name: project_id
+      status: unsupported
+      reason: "the provider's project (setting gcpProject), like the AWS account"
+    - submodule: "valkey"
+      name: replica_count
+      field: valkey.replicaCount
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.replicaCount
+    - submodule: "valkey"
+      name: secondary_instance
+      field: valkey.secondaryInstance
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.crossInstanceReplicationConfig.secondaryInstances[].instance
+    - submodule: "valkey"
+      name: server_ca_mode
+      field: valkey.serverCaMode
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.serverCaMode
+    - submodule: "valkey"
+      name: server_ca_pool
+      field: valkey.serverCaPool
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.serverCaPool
+    - submodule: "valkey"
+      name: service_connection_policies
+      field: valkey.serviceConnectionPolicies
+      status: supported
+      mrField: ServiceConnectionPolicy (one per entry)
+    - submodule: "valkey"
+      name: shard_count
+      field: valkey.shardCount
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.shardCount
+    - submodule: "valkey"
+      name: transit_encryption_mode
+      field: valkey.transitEncryptionMode
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.transitEncryptionMode
+    - submodule: "valkey"
+      name: weekly_maintenance_window
+      field: valkey.weeklyMaintenanceWindow
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.maintenancePolicy.weeklyMaintenanceWindow
+    - submodule: "valkey"
+      name: zone_distribution_config_mode
+      field: valkey.zoneDistributionConfigMode
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.zoneDistributionConfig.mode
+    - submodule: "valkey"
+      name: zone_distribution_config_zone
+      field: valkey.zoneDistributionConfigZone
+      status: supported
+      mrField: memorystore Instance.spec.forProvider.zoneDistributionConfig.zone
+    - submodule: "memcache"
+      name: authorized_network
+      field: memcache.authorizedNetwork
+      status: supported
+      mrField: memcache Instance.spec.forProvider.authorizedNetwork
+    - submodule: "memcache"
+      name: cpu_count
+      field: memcache.cpuCount
+      status: supported
+      mrField: memcache Instance.spec.forProvider.nodeConfig.cpuCount
+    - submodule: "memcache"
+      name: display_name
+      field: memcache.displayName
+      status: supported
+      mrField: memcache Instance.spec.forProvider.displayName
+    - submodule: "memcache"
+      name: enable_apis
+      status: unsupported
+      reason: "the platform enables APIs, not an XR"
+    - submodule: "memcache"
+      name: labels
+      status: unsupported
+      reason: "shared field: spec.tags"
+    - submodule: "memcache"
+      name: maintenance_policy
+      field: memcache.maintenancePolicy
+      status: supported
+      mrField: memcache Instance.spec.forProvider.maintenancePolicy
+    - submodule: "memcache"
+      name: memcache_version
+      field: memcache.memcacheVersion
+      status: supported
+      mrField: memcache Instance.spec.forProvider.memcacheVersion
+    - submodule: "memcache"
+      name: memory_size_mb
+      field: memcache.memorySizeMb
+      status: supported
+      mrField: memcache Instance.spec.forProvider.nodeConfig.memorySizeMb
+    - submodule: "memcache"
+      name: name
+      status: unsupported
+      reason: "shared field: spec.name"
+    - submodule: "memcache"
+      name: node_count
+      field: memcache.nodeCount
+      status: supported
+      mrField: memcache Instance.spec.forProvider.nodeCount
+    - submodule: "memcache"
+      name: params
+      field: memcache.params
+      status: supported
+      mrField: memcache Instance.spec.forProvider.memcacheParameters.params
+    - submodule: "memcache"
+      name: project_id
+      status: unsupported
+      reason: "the provider's project (setting gcpProject), like the AWS account"
+    - submodule: "memcache"
+      name: region
+      field: memcache.region
+      status: supported
+      mrField: memcache Instance.spec.forProvider.region
+    - submodule: "memcache"
+      name: zones
+      field: memcache.zones
+      status: supported
+      mrField: memcache Instance.spec.forProvider.zones

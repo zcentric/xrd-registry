@@ -71,7 +71,7 @@ def test_reference_supported_fields_in_schema(xrd):
     _, schema = spec_schema(xrd)
     ref = yaml.safe_load((xrd / 'reference.yaml').read_text())
     for cloud, c in ref['clouds'].items():
-        names = [v['name'] for v in c['variables']]
+        names = [(v.get('submodule'), v['name']) for v in c['variables']]  # submodule: one sub-block per submodule
         assert len(names) == len(set(names)), f'{cloud}: duplicate variables in reference.yaml'
         for v in c['variables']:
             assert v['status'] in ('supported', 'unsupported'), v

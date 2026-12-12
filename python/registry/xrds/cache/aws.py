@@ -34,7 +34,7 @@ def _external(r, name):
 
 def _network(c, s):
     """vpcId/subnetIds: explicit fields win, else from the referenced NetworkLookup. None = waiting."""
-    ref = s.get('networkRef')
+    ref = c.effective.get('networkRef')
     if not ref:
         return s.get('vpcId'), s.get('subnetIds') or []
     st = c.require('NetworkLookup', ref['name'])
@@ -44,7 +44,7 @@ def _network(c, s):
     tier = ref.get('subnets') or ('elasticache' if net.get('elasticacheSubnets') else 'private')
     subnets = s.get('subnetIds') or net.get(f'{tier}Subnets') or []
     if s['createSubnetGroup'] and not subnets:
-        raise ValueError(f'aws.networkRef: NetworkLookup {ref["name"]} has no {tier} subnets')
+        raise ValueError(f'spec.networkRef: NetworkLookup {ref["name"]} has no {tier} subnets')
     return s.get('vpcId') or net.get('vpcId'), subnets
 
 
@@ -59,6 +59,8 @@ def compose(c):
     rg_mode = s['createReplicationGroup']
     primary, secondary = s['createPrimaryGlobalReplicationGroup'], s['createSecondaryGlobalReplicationGroup']
     is_global = primary or secondary
+    if s['multiAzEnabled'] and not cluster_mode and rg_mode and (s.get('numCacheClusters') or 1) < 2:
+        raise ValueError('spec.highAvailability / aws.multiAzEnabled needs at least one replica (spec.replicas >= 1)')
 
     network = _network(c, s)
     if network is None:
@@ -112,7 +114,10 @@ def compose(c):
     if s['createParameterGroup']:
         family = s['parameterGroupFamily']
         parameter_group = s.get('parameterGroupName') or f'{name}-{family.replace(".", "-")}'
-        params = ([{'name': 'cluster-enabled', 'value': 'yes'}] if cluster_mode else []) + list(s.get('parameters') or [])
+        own = list(s.get('parameters') or [])
+        root = [{'name': k, 'value': str(v)} for k, v in (c.effective.get('parameters') or {}).items()
+                if k not in {p['name'] for p in own}]  # spec.parameters, merged by name: aws.parameters wins
+        params = ([{'name': 'cluster-enabled', 'value': 'yes'}] if cluster_mode else []) + root + own
         # keyed by family: a new family is a new group (module: create_before_destroy)
         pg = mr(f'parameter-group-{family.replace(".", "-")}', 'ParameterGroup', EC, {
             'name': parameter_group, 'family': family,
@@ -256,10 +261,10 @@ def compose(c):
                 log_delivery(cl)
             wire(cl)
 
-    _publish_status(c, rg, sg, sn, pg, log_groups)
+    _publish_status(c, rg, sg, sn, pg, log_groups, port)
 
 
-def _publish_status(c, rg, sg, sn, pg, log_groups):
+def _publish_status(c, rg, sg, sn, pg, log_groups, port):
     """status.aws: the module's outputs, camelCased, from what the provider observed."""
     out = {}
 
@@ -289,6 +294,14 @@ def _publish_status(c, rg, sg, sn, pg, log_groups):
     put('securityGroupArn', sg, 'arn')
     for key, value in out.items():
         c.status.aws[key] = value
+    # the portable endpoints (status.endpoint/readerEndpoint), same paths on every cloud
+    address = (out.get('replicationGroupConfigurationEndpointAddress') or out.get('replicationGroupPrimaryEndpointAddress')
+               or out.get('clusterAddress'))
+    if address:
+        c.status.endpoint = {'address': address, 'port': out.get('replicationGroupPort') or port}
+    if out.get('replicationGroupReaderEndpointAddress'):
+        c.status.readerEndpoint = {'address': out['replicationGroupReaderEndpointAddress'],
+                                   'port': out.get('replicationGroupPort') or port}
     for key, lg in log_groups.items():
         if lg.observed.status.atProvider.arn:
             c.status.aws.cloudwatchLogGroups[key] = lg.observed.status.atProvider.arn

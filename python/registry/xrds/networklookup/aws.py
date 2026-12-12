@@ -3,29 +3,19 @@
 Data source: composes nothing. Queries EC2 (plus ElastiCache/RDS subnet groups) from the function,
 at most once per CHECK_INTERVAL for an unchanged spec.
 """
-import datetime
-import json
 import re
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-CHECK_INTERVAL = 300  # seconds
+from .poll import NotExactlyOne, poll
 TIERS = {'public': 'public', 'private': 'private', 'database': 'db', 'elasticache': 'elasticache',
          'intra': 'intra', 'redshift': 'redshift', 'outpost': 'outpost'}  # vpc module *_subnet_suffix defaults
-
-
-class NotExactlyOne(Exception):
-    pass
 
 
 def _client(service: str, region: str):
     """boto3 client; credentials/endpoint from the function pod (IRSA, or AWS_ENDPOINT_URL locally)."""
     import boto3
     return boto3.client(service, region_name=region)
-
-
-def _now() -> datetime.datetime:
-    return datetime.datetime.now(datetime.UTC)
 
 
 def _all(client, op: str, key: str, **kw) -> list:
@@ -124,36 +114,8 @@ def lookup(s: dict, partition: str) -> dict:
     return out
 
 
-def _publish(c, status: dict):
-    for key in ('found', 'message', 'lastChecked', 'query', 'aws'):
-        if key in status:
-            c.status[key] = status[key]
-    c.ready = bool(status.get('found'))
-
-
 def compose(c):
     s = c.cloud_spec
-    query = json.dumps({k: s.get(k) for k in ('region', 'vpcId', 'vpcTags', 'subnetSuffixes')}, sort_keys=True)
-    prev = c.observed_status
-    now = _now()
-    try:
-        last = datetime.datetime.fromisoformat(prev['lastChecked'])
-    except (KeyError, TypeError, ValueError):
-        last = None
-    if prev.get('query') == query and last and (now - last).total_seconds() < CHECK_INTERVAL:
-        return _publish(c, prev)  # rate-limited: republish every field unchanged
-
-    partition = c.setting('awsPartition') or 'aws'
-    if c.requirements_pending:
-        return  # Crossplane calls again with them; don't query AWS for a pass that is thrown away
-    stamp = now.isoformat(timespec='seconds').replace('+00:00', 'Z')
-    try:
-        aws = lookup(s, partition)
-    except NotExactlyOne as e:
-        return _publish(c, {'found': False, 'message': str(e), 'lastChecked': stamp, 'query': query, 'aws': {}})
-    except (BotoCoreError, ClientError) as e:
-        if prev.get('query') == query and prev.get('found'):
-            # transient AWS error: keep serving the last good result; lastChecked unchanged so we retry
-            return _publish(c, {**prev, 'message': f'lookup failed, keeping result from {prev["lastChecked"]}: {e}'})
-        return _publish(c, {'found': False, 'message': f'lookup failed: {e}', 'query': query, 'aws': {}})
-    _publish(c, {'found': True, 'message': f'Found {aws["vpcId"]}', 'lastChecked': stamp, 'query': query, 'aws': aws})
+    partition = c.setting('awsPartition') or 'aws'  # before poll: reading a setting is itself a requirement
+    poll(c, 'aws', {k: s.get(k) for k in ('region', 'vpcId', 'vpcTags', 'subnetSuffixes')},
+         lambda: lookup(s, partition), (BotoCoreError, ClientError), lambda out: out['vpcId'])

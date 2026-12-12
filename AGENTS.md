@@ -108,6 +108,33 @@ module default.
 Mirror the module's own logic for which resources exist and how inputs are normalised
 (e.g. `"true"`/`Enabled` statuses, filter shapes): users bring module knowledge with them.
 
+A cloud whose reference is one module per product (GCP Memorystore) gets one sub-block per
+product (`spec.gcp.{redis, redisCluster, …}`); reference.yaml variables then carry
+`submodule:` and `field: <block>.<field>`, and `hack/tfschema.py … gcp:<submodule>` generates
+one sub-block.
+
+### Common fields (multi-cloud XRDs)
+
+A concept that means the same on every cloud (engine, version, replicas, TLS, maintenance
+window, network) is a **root field** under `spec`, next to `name`/`provider`. Each cloud keeps
+its own field for it too. The XRD's `common.py` maps root → cloud
+(`entries(effective) -> [(cloud_path, value, root_field)]`, set as `COMMON` on the class);
+`core/common.py` applies it before cloud code runs:
+
+- **A cloud field the consumer set wins** over the mapped root value (the escape hatch for
+  values the mapping doesn't know yet, e.g. a new GCP version). Unset both → module default.
+- Mapping is a rule plus a short exceptions table (`"7.2"` → `REDIS_7_2`, `"6.x"` → `REDIS_6_X`),
+  so new values that follow the pattern need no release.
+- A Guardrail lock on a root field binds the cloud fields it maps to, and a lock on a cloud
+  field binds the root value the consumer set: a contradiction is a `GuardrailViolation`
+  naming both paths.
+- A root value a product can't honour raises `ValueError` (InvalidSpec) naming the field.
+- Common outputs go in `status.endpoint` / `status.readerEndpoint`; `status.<cloud>` keeps the
+  module outputs.
+
+Example: Cache (`python/registry/xrds/cache/common.py`); design in
+`docs/superpowers/specs/2026-12-12-cache-common-fields-design.md`.
+
 ### deletionPolicy
 
 | Value | While it lives | On XR delete |
@@ -151,6 +178,7 @@ class Bucket(RegistryComposite):
    against the XR (see Guardrails). Any violation → fatal result, **nothing else runs**
    (Crossplane keeps existing resources untouched on a fatal result);
 3. build the effective spec: guardrail `defaults` ← consumer spec ← `locked`;
+   then, if the class sets `COMMON`, map root fields into the cloud block (see Common fields);
 4. `CLOUDS[spec.provider].compose(self)` — cloud code reads only the effective spec
    (`self.cloud_spec`);
 5. on every desired resource: `managementPolicies` from `deletionPolicy`, merged tags;
@@ -159,7 +187,7 @@ class Bucket(RegistryComposite):
 Helpers cloud modules use: `self.xr_name`, `self.effective` (whole effective spec, plain
 dict), `self.cloud_spec` (`effective[provider]`), `self.deletion_policy`, `self.tags`;
 `self.setting(key)` (registry settings ConfigMap `xrd-registry-settings` from chart values,
-e.g. `awsAccountId`, `awsPartition`; None when unset); `self.observed_status` (the XR's
+e.g. `awsAccountId`, `awsPartition`, `gcpProject`; None when unset); `self.observed_status` (the XR's
 current status, plain dict); `self.requirements_pending` (True on the pass where
 function-pythonic is still fetching required resources: data sources skip cloud calls then);
 `self.require(kind, name)` (see Data sources and dependencies). The base class sets
@@ -241,13 +269,14 @@ Rules:
 ## Data sources and dependencies
 
 - A data-source XRD (`OWNS_RESOURCES = False`, kind ends in `Lookup`) composes **no**
-  resources. It queries the cloud SDK from the function (boto3 for AWS), rate-limits
+  resources. It queries the cloud SDK from the function (boto3 for AWS, google-auth + REST for GCP;
+  shared loop in `networklookup/poll.py`), rate-limits
   with `status.lastChecked` (default 300s), and publishes results in `status`.
 - When rate-limited, it re-publishes **every** status field unchanged.
 - Lookups must match exactly one object; zero or many → not ready, `status.message`
   says how many matched. Never pick one.
 - Consumers reference a data source by name in the same namespace
-  (`spec.<cloud>.<thing>Ref.name`) and read it with `self.require(kind, name)`: it returns
+  (`spec.<thing>Ref.name` when the concept is common, e.g. Cache `networkRef`) and read it with `self.require(kind, name)`: it returns
   the dependency's `status` when it is Ready, else None. On None the cloud code just returns.
 - **Never drop observed resources because a dependency is missing.** The base handles
   this: when any `require` returned None it discards the desired resources, calls
@@ -259,8 +288,8 @@ Rules:
 
 ### Function cloud access
 
-Data sources call the cloud from the function pod. The chart installs boto3 at function
-start (`function.pipInstall`, needs PyPI egress) and gives the pod credentials via
+Data sources call the cloud from the function pod. The chart installs boto3, google-auth and
+requests at function start (`function.pipInstall`, needs PyPI egress) and gives the pod credentials via
 `function.serviceAccountAnnotations` (IRSA). Locally `hack/values-local.yaml` points the
 function at aws-emulator (`AWS_ENDPOINT_URL`, CA bundle, socat sidecar, hostAliases).
 Unit-test lookups with botocore `Stubber` patched into the module's `_client` (see

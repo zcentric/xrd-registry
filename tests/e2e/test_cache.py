@@ -87,6 +87,7 @@ def test_cache_waits_for_network_then_builds(namespace, vpc, aws):
     apply(lookup(namespace, vpc['tag']))
     xr = ready(CACHE, 'c', namespace)
     assert xr['status']['aws']['replicationGroupPrimaryEndpointAddress']
+    assert xr['status']['endpoint']['address'] == xr['status']['aws']['replicationGroupPrimaryEndpointAddress']
     rg = replication_group(aws, name)
     assert rg['AtRestEncryptionEnabled'] and rg['TransitEncryptionEnabled']
     sg_id = xr['status']['aws']['securityGroupId']
@@ -112,8 +113,7 @@ def test_guardrail_rejects_plaintext_mode(namespace, vpc, aws):
                  what='Guardrail valid')
         apply(lookup(namespace, vpc['tag']))
         name = aws_name('bad')
-        apply(cache(namespace, name, aws={'region': 'us-east-1', 'nodeType': 'cache.t4g.micro',
-                                          'networkRef': {'name': 'main'}, 'transitEncryptionMode': 'preferred'}))
+        apply(cache(namespace, name, aws={'nodeType': 'cache.t4g.micro', 'transitEncryptionMode': 'preferred'}))
         xr = wait_for(lambda: condition(get(CACHE, 'c', namespace), 'Synced').get('status') == 'False' and get(CACHE, 'c', namespace),
                       what='Synced=False')
         assert 'aws.transitEncryptionMode' in condition(xr, 'Synced')['message']
@@ -140,9 +140,11 @@ def test_schema_rejects_bad_specs(namespace):
         r = subprocess.run(K + ['apply', '--dry-run=server', '-f', '-'], input=json.dumps(obj), text=True, capture_output=True)
         return r.returncode != 0 and r.stderr
     assert 'Too long' in rejected(cache(namespace, 'x' * 41)) or 'may not be longer' in rejected(cache(namespace, 'x' * 41))
-    no_net = cache(namespace, 'ok-name', aws={'region': 'us-east-1'})
-    no_net['spec']['aws'] = {'region': 'us-east-1'}
-    assert 'set networkRef or subnetIds' in rejected(no_net)
+    no_net = cache(namespace, 'ok-name')
+    del no_net['spec']['networkRef']
+    assert 'set networkRef or aws.subnetIds' in rejected(no_net)
+    assert 'gcp.valkey is for engine valkey' in rejected(cache(namespace, 'ok-name', gcp={'valkey': {}}))
+    assert 'shards needs clusterMode' in rejected(cache(namespace, 'ok-name', shards=2))
     no_block = cache(namespace, 'ok-name')
     del no_block['spec']['aws']
     assert 'spec.aws is required' in rejected(no_block)

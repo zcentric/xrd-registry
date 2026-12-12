@@ -1,0 +1,37 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Cache
+metadata:
+  name: orders-gcp
+  namespace: default
+spec:
+  name: example-orders
+  provider: gcp
+  deletionPolicy: Delete
+  tags:
+    team: orders
+  region: us-central1
+  engine: valkey                  # -> Memorystore for Valkey
+  engineVersion: "8.0"            # -> VALKEY_8_0
+  transitEncryption: true         # -> SERVER_AUTHENTICATION
+  highAvailability: true          # -> zoneDistributionConfig MULTI_ZONE
+  replicas: 1
+  clusterMode: true               # -> mode CLUSTER
+  shards: 3
+  parameters:
+    maxmemory-policy: allkeys-lru
+  maintenanceWindow:
+    day: sunday
+    startTime: "05:00"
+  networkRef:
+    name: main
+  gcp:
+    valkey:
+      nodeType: SHARED_CORE_NANO
+      authorizationMode: IAM_AUTH
+      persistenceConfig:
+        mode: RDB
+        rdbConfig:
+          rdbSnapshotPeriod: ONE_HOUR
+      serviceConnectionPolicies:
+        orders-valkey:            # PSC policy for the network; one per network and region is enough
+          subnetNames: [memorystore]

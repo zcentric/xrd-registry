@@ -17,6 +17,12 @@ aws:
   accountId: ""
   partition: aws
 
+gcp:
+  # Project Crossplane works in (the GCP provider's project). GCP MRs are created there and
+  # NetworkLookup searches it unless spec.gcp.project says otherwise. Empty = the ProviderConfig's project
+  # for MRs; Valkey and NetworkLookup then need it set.
+  project: ""
+
 function:
   package: xpkg.crossplane.io/crossplane-contrib/function-pythonic:v0.7.1
   # Name of the DeploymentRuntimeConfig the Function uses.
@@ -27,8 +33,9 @@ function:
   extraArgs: []
   # Lookup XRDs call cloud APIs from the function. The image has no SDKs, so they are pip
   # installed at start (needs PyPI egress; air-gapped: build an image with them instead).
-  pipInstall: "boto3==1.44.23"
-  # Cloud credentials for lookups, e.g. IRSA: {eks.amazonaws.com/role-arn: arn:aws:iam::<acct>:role/<role>}
+  pipInstall: "boto3==1.44.23 google-auth==2.63.5 requests==2.34.2"
+  # Cloud credentials for lookups, e.g. IRSA: {eks.amazonaws.com/role-arn: arn:aws:iam::<acct>:role/<role>},
+  # GKE Workload Identity: {iam.gke.io/gcp-service-account: <sa>@<project>.iam.gserviceaccount.com}
   serviceAccountAnnotations: {}
   # Extra pod wiring for the function (hack/values-local.yaml points it at aws-emulator).
   env: []

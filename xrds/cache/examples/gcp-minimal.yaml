@@ -1,0 +1,14 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Cache
+metadata:
+  name: sessions-gcp
+  namespace: default
+spec:
+  name: example-sessions
+  provider: gcp
+  region: us-central1
+  networkRef:
+    name: main            # a NetworkLookup (gcp) in this namespace
+  gcp:
+    redis:
+      memorySizeGb: 1

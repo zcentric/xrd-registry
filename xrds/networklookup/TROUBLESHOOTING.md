@@ -20,6 +20,15 @@ $K -n crossplane-system logs -l pkg.crossplane.io/function=function-pythonic -c 
 | `ModuleNotFoundError: boto3` in function logs | the function started without PyPI access | see IAM.md (`function.pipInstall`, mirror) |
 | a tier list is empty | the subnets' Name tags don't follow `<name>-<suffix>-<az>` | set `subnetSuffixes`, or reference subnets by id in the consumer |
 | change in AWS not reflected | results are cached for 300 s | wait, or touch the spec |
+| `0 networks named <n> in project <p>; need exactly one` (GCP) | wrong name or project | check `gcloud compute networks list --project <p>`; set `gcp.project` for a Shared VPC host |
+| `set spec.gcp.project or the registry setting gcpProject …` (GCP) | no project to search | set `gcp.project` in the spec or chart value `gcp.project` |
+| `lookup failed: 403 …` (GCP) | the function's service account lacks `roles/compute.networkViewer` | see IAM.md |
+| `lookup failed: Your default credentials were not found` (GCP) | no Workload Identity on the function | set `function.serviceAccountAnnotations` |
+
+## Emulator gaps
+
+- GCP has no emulator here: the GCP lookup is covered by render tests against a fake Compute
+  API only (`tests/xrds/test_networklookup_gcp_render.py`).
 
 ## aws-emulator gaps
 

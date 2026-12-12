@@ -1,5 +1,7 @@
 # Cache — IAM
 
+## AWS
+
 Crossplane works in the AWS account it runs in, through `ClusterProviderConfig/default`
 (IRSA or EKS Pod Identity on the provider pods). A Cache needs no function permissions of its
 own. The `NetworkLookup` it references does; see
@@ -44,6 +46,32 @@ The auth token is read from a Kubernetes Secret by the provider, not from AWS.
   every action, resource and condition key against AWS's IAM reference
   (`hack/iamcheck.py`). e2e checks that the replication group, subnet group and security
   group carry the tag.
+
+## GCP
+
+Crossplane works in the GCP project of `ClusterProviderConfig/default` (provider-gcp, e.g.
+GKE Workload Identity on the provider pods). Give its service account, in that project:
+
+| Role | For |
+|------|-----|
+| `roles/redis.admin` | Memorystore for Redis instances and Redis Cluster (`gcp.redis`, `gcp.redisCluster`) |
+| `roles/memorystore.admin` | Memorystore for Valkey (`gcp.valkey`) |
+| `roles/memcache.admin` | Memorystore for Memcached (`gcp.memcache`) |
+| `roles/compute.networkAdmin` on the network's project | only with `serviceConnectionPolicies` (Redis Cluster, Valkey): creating the PSC service connection policy. Without it, the platform team creates the policy once per network and region, and caches only use it |
+
+Grant only the roles for the products your Guardrails allow.
+
+### Limits
+
+- **No equivalent of the AWS `managed-by` scoping.** GCP IAM conditions can match resource
+  names and Resource Manager *tags*, not *labels*, so the `managed-by=crossplane` label every
+  resource gets cannot scope the role. To limit what the provider can touch, give Crossplane its
+  own project (or folder), or an IAM condition on resource name prefixes
+  (`resource.name.startsWith("projects/<p>/locations/<region>/instances/<prefix>")`) if your
+  cache names share a prefix.
+- Redis `authEnabled`: the AUTH string reaches the cluster only as the connection Secret
+  `<metadata.name>-auth`; restrict who can read Secrets in the namespace.
+- Not checked against real GCP: there is no GCP emulator. GCP is covered by render tests only.
 
 ## Function permissions
 

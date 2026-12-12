@@ -4,7 +4,7 @@ import os
 
 from crossplane.pythonic import BaseComposite
 
-from . import API_VERSION, compat  # noqa: F401  (compat patches function-pythonic on import)
+from . import API_VERSION, common, compat  # noqa: F401  (compat patches function-pythonic on import)
 from .deletion import management_policies
 from .guardrails import evaluate
 from .tags import merge, org_tags, reserved_used
@@ -17,6 +17,7 @@ def plain(value) -> dict | list | str | int | float | bool | None:
 
 class RegistryComposite(BaseComposite):
     CLOUDS: dict = {}           # provider name -> module with compose(composite)
+    COMMON = None               # optional module: entries(effective) -> root fields mapped per cloud (core/common.py)
     OWNS_RESOURCES = True       # False for data-source (Lookup) XRDs
     PROVIDER_CONFIG = {'kind': 'ClusterProviderConfig', 'name': 'default'}
     SETTINGS_NAME = 'xrd-registry-settings'   # ConfigMap the chart writes in its release namespace
@@ -46,11 +47,16 @@ class RegistryComposite(BaseComposite):
             return self._reject(reason, '; '.join(ev.invalid + ev.conflicts + ev.violations))
 
         self.effective = ev.effective
-        self.cloud_spec = ev.effective.get(provider) or {}
+        if not isinstance(ev.effective.get(provider), dict):
+            ev.effective[provider] = {}
+        self.cloud_spec = ev.effective[provider]
         self.deletion_policy = ev.deletion_policy
         self.tags = merge(spec.get('tags'), org_tags(self.xr_namespace, self.xr_name))
 
         try:
+            if self.COMMON:
+                if bad := common.apply(self.COMMON.entries(self.effective), provider, spec, self.cloud_spec, ev.locks):
+                    return self._reject('GuardrailViolation', '; '.join(bad))
             self.CLOUDS[provider].compose(self)
         except ValueError as e:  # cloud code rejects spec combinations the schema cannot express
             return self._reject('InvalidSpec', str(e))

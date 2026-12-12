@@ -1,5 +1,6 @@
 # Cache: Redis OSS / Valkey / Memcached. Generated from xrds/_template + hack/tfschema.py, then typed by hand
-# where the module uses `any` (logDeliveryConfiguration, securityGroupRules) and for authTokenSecretRef/networkRef.
+# where the module uses `any` (logDeliveryConfiguration, securityGroupRules) and for authTokenSecretRef. Root fields
+# (region, engine, ... networkRef) are shared by every cloud and mapped by python/registry/xrds/cache/common.py.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -23,7 +24,7 @@ spec:
       jsonPath: .spec.provider
     - name: ENDPOINT
       type: string
-      jsonPath: .status.aws.replicationGroupPrimaryEndpointAddress
+      jsonPath: .status.endpoint.address
     - name: MESSAGE
       type: string
       jsonPath: .status.message
@@ -36,13 +37,34 @@ spec:
             required:
             - name
             - provider
+            - region
             x-kubernetes-validations:
             - rule: self.provider != 'aws' || has(self.aws)
               message: spec.aws is required when provider is aws
+            - rule: self.provider != 'gcp' || has(self.gcp)
+              message: spec.gcp is required when provider is gcp
+            - rule: self.provider != 'aws' || has(self.networkRef) || (has(self.aws.createSubnetGroup) && !self.aws.createSubnetGroup)
+                || (has(self.aws.subnetIds) && size(self.aws.subnetIds) > 0)
+              message: 'set networkRef or aws.subnetIds (or aws.createSubnetGroup: false with aws.subnetGroupName)'
+            - rule: self.provider != 'aws' || has(self.networkRef) || (has(self.aws.createSecurityGroup) && !self.aws.createSecurityGroup)
+                || has(self.aws.vpcId)
+              message: 'set networkRef or aws.vpcId (or aws.createSecurityGroup: false)'
+            - rule: '!has(self.shards) || (has(self.clusterMode) && self.clusterMode)'
+              message: shards needs clusterMode
+            - rule: '!has(self.gcp) || !has(self.gcp.redis) || ((!has(self.engine) || self.engine == ''redis'') && !(has(self.clusterMode)
+                && self.clusterMode))'
+              message: gcp.redis is for engine redis without clusterMode
+            - rule: '!has(self.gcp) || !has(self.gcp.redisCluster) || ((!has(self.engine) || self.engine == ''redis'') && has(self.clusterMode)
+                && self.clusterMode)'
+              message: gcp.redisCluster is for engine redis with clusterMode
+            - rule: '!has(self.gcp) || !has(self.gcp.valkey) || (has(self.engine) && self.engine == ''valkey'')'
+              message: gcp.valkey is for engine valkey
+            - rule: '!has(self.gcp) || !has(self.gcp.memcache) || (has(self.engine) && self.engine == ''memcached'')'
+              message: gcp.memcache is for engine memcached
             properties:
               name:
                 type: string
-                description: Replication group / cluster id. At most 40 characters (ElastiCache limit).
+                description: Replication group / cluster / instance id. At most 40 characters (ElastiCache limit).
                 pattern: ^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$
                 maxLength: 40
                 x-kubernetes-validations:
@@ -53,6 +75,7 @@ spec:
                 description: Cloud to build in.
                 enum:
                 - aws
+                - gcp
                 x-kubernetes-validations:
                 - rule: self == oldSelf
                   message: provider is immutable
@@ -72,18 +95,100 @@ spec:
                 - Delete
                 - Retain
                 - Force
-              aws:
+              region:
+                type: string
+                description: Region to build in (AWS region / GCP region). Override per cloud with aws.region, gcp.<product>.region (valkey
+                  location).
+              engine:
+                type: string
+                enum:
+                - redis
+                - valkey
+                - memcached
+                description: 'Engine; on GCP it picks the Memorystore product. Default: redis.'
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: engine is immutable
+              engineVersion:
+                type: string
+                pattern: ^\d+\.(\d+|x)(\.\d+)?$
+                description: '"MAJOR.MINOR", e.g. "7.2". AWS as-is (memcached "1.6" -> 1.6.22); GCP REDIS_7_2 / VALKEY_8_0 / MEMCACHE_1_6_15
+                  ("6.x"/"6.2" -> REDIS_6_X). Rejected on GCP Redis Cluster (no version). A version the mapping does not know: set the cloud
+                  field (aws.engineVersion, gcp.redis.redisVersion, ...), which wins.'
+              transitEncryption:
+                type: boolean
+                description: 'TLS in transit. AWS transitEncryptionEnabled; GCP transitEncryptionMode. true is rejected on GCP Memcached.
+                  Unset: each module''s default (on for AWS and GCP Redis, off for GCP Redis Cluster / Valkey).'
+              highAvailability:
+                type: boolean
+                description: Survive losing a zone. AWS multiAzEnabled + automaticFailoverEnabled (needs replicas >= 1); GCP Redis tier
+                  STANDARD_HA/BASIC; GCP Redis Cluster / Valkey zoneDistributionConfigMode MULTI_ZONE/SINGLE_ZONE; ignored on Memcached.
+              replicas:
+                type: integer
+                minimum: 0
+                description: 'Read replicas (per shard when clusterMode). AWS numCacheClusters = replicas + 1 or replicasPerNodeGroup; GCP
+                  replicaCount (Redis: also read replicas on, STANDARD_HA). Rejected for memcached.'
+              clusterMode:
+                type: boolean
+                description: 'Sharded. AWS clusterModeEnabled; GCP Redis -> Redis Cluster product, Valkey mode CLUSTER. Rejected for memcached.
+                  Default: false.'
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: clusterMode is immutable (on GCP it picks the product)
+              shards:
+                type: integer
+                minimum: 1
+                description: Shards, with clusterMode. AWS numNodeGroups; GCP shardCount.
+              parameters:
+                type: object
+                additionalProperties:
+                  type: string
+                description: 'Engine settings, e.g. maxmemory-policy: allkeys-lru. AWS: a parameter group is created (family from engine/engineVersion);
+                  GCP redisConfigs / engineConfigs / params. Merged per key; cloud entries win.'
+              maintenanceWindow:
                 type: object
                 required:
-                - region
+                - day
+                - startTime
+                description: Weekly one-hour maintenance window, UTC.
+                properties:
+                  day:
+                    type: string
+                    enum:
+                    - monday
+                    - tuesday
+                    - wednesday
+                    - thursday
+                    - friday
+                    - saturday
+                    - sunday
+                  startTime:
+                    type: string
+                    pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                    description: '"HH:MM"'
+              networkRef:
+                type: object
+                required:
+                - name
+                description: A NetworkLookup in the same namespace. AWS VPC + subnets (explicit aws.vpcId/subnetIds win); GCP network (explicit
+                  gcp.<product> network fields win).
+                properties:
+                  name:
+                    type: string
+                  subnets:
+                    type: string
+                    enum:
+                    - elasticache
+                    - private
+                    - database
+                    - intra
+                    - public
+                    description: 'AWS subnet tier. Default: elasticache subnets if the VPC has any, else private.'
+              aws:
+                type: object
                 description: Everything terraform-aws-modules/elasticache/aws 1.11.2 accepts (see reference.yaml). Module
                   defaults apply to unset fields.
                 x-kubernetes-validations:
-                - rule: (has(self.createSubnetGroup) && !self.createSubnetGroup) || has(self.networkRef) || (has(self.subnetIds)
-                    && size(self.subnetIds) > 0)
-                  message: 'set networkRef or subnetIds (or createSubnetGroup: false with subnetGroupName)'
-                - rule: (has(self.createSecurityGroup) && !self.createSecurityGroup) || has(self.networkRef) || has(self.vpcId)
-                  message: 'set networkRef or vpcId (or createSecurityGroup: false)'
                 - rule: '!has(self.authTokenSecretRef) || !has(self.transitEncryptionEnabled) || self.transitEncryptionEnabled'
                   message: authTokenSecretRef needs transitEncryptionEnabled
                 - rule: '!has(self.createParameterGroup) || !self.createParameterGroup || (has(self.parameterGroupFamily)
@@ -262,24 +367,6 @@ spec:
                     type: boolean
                     description: 'Specifies whether to enable Multi-AZ Support for the replication group. If true, `automatic_failover_enabled`
                       must also be enabled. Defaults to `false` Module default: false. (TF: multi_az_enabled)'
-                  networkRef:
-                    type: object
-                    required:
-                    - name
-                    description: A NetworkLookup in the same namespace supplying vpcId and subnetIds (explicit vpcId/subnetIds
-                      win).
-                    properties:
-                      name:
-                        type: string
-                      subnets:
-                        type: string
-                        enum:
-                        - elasticache
-                        - private
-                        - database
-                        - intra
-                        - public
-                        description: 'Subnet tier to use. Default: elasticache subnets if the VPC has any, else private.'
                   networkType:
                     type: string
                     description: 'The IP versions for cache cluster connections. Valid values are `ipv4`, `ipv6` or `dual_stack`
@@ -464,12 +551,537 @@ spec:
                   vpcId:
                     type: string
                     description: 'Identifier of the VPC where the security group will be created (TF: vpc_id)'
+              gcp:
+                type: object
+                description: terraform-google-modules/memorystore/google 16.4.1, one sub-block per product. Only the sub-block of the product
+                  spec.engine/spec.clusterMode pick may be set.
+                x-kubernetes-validations:
+                - rule: '[has(self.redis), has(self.redisCluster), has(self.valkey), has(self.memcache)].filter(x, x).size() <= 1'
+                  message: set at most one of redis, redisCluster, valkey, memcache
+                properties:
+                  redis:
+                    type: object
+                    description: 'Memorystore for Redis (root module): engine redis, clusterMode false. Module defaults apply to unset fields;
+                      a field set here wins over the root field it maps from.'
+                    properties:
+                      alternativeLocationId:
+                        type: string
+                        description: 'The alternative zone where the instance will be provisioned. (TF: alternative_location_id)'
+                      authEnabled:
+                        type: boolean
+                        description: 'Indicates whether OSS Redis AUTH is enabled for the instance. If set to true AUTH is enabled on the
+                          instance. Module default: false. (TF: auth_enabled)'
+                      authorizedNetwork:
+                        type: string
+                        description: 'The full name of the Google Compute Engine network to which the instance is connected. If left unspecified,
+                          the default network will be used. (TF: authorized_network)'
+                      connectMode:
+                        type: string
+                        description: 'The connection mode of the Redis instance. Can be either DIRECT_PEERING or PRIVATE_SERVICE_ACCESS.
+                          The default connect mode if not provided is DIRECT_PEERING. (TF: connect_mode)'
+                      customerManagedKey:
+                        type: string
+                        description: 'Default encryption key to apply to the Redis instance. Defaults to null (Google-managed). (TF: customer_managed_key)'
+                      displayName:
+                        type: string
+                        description: 'An arbitrary and optional user-provided name for the instance. (TF: display_name)'
+                      locationId:
+                        type: string
+                        description: 'The zone where the instance will be provisioned. If not provided, the service will choose a zone for
+                          the instance. For STANDARD_HA tier, instances will be created across two zones for protection against zonal failures.
+                          If [alternativeLocationId] is also provided, it must be different from [locationId]. (TF: location_id)'
+                      maintenancePolicy:
+                        type: object
+                        properties:
+                          description:
+                            type: string
+                          day:
+                            type: string
+                          startTime:
+                            type: object
+                            properties:
+                              hours:
+                                type: number
+                              minutes:
+                                type: number
+                              seconds:
+                                type: number
+                              nanos:
+                                type: number
+                            required:
+                            - hours
+                            - minutes
+                            - seconds
+                            - nanos
+                        required:
+                        - day
+                        - startTime
+                        description: 'The maintenance policy for an instance. (TF: maintenance_policy)'
+                      memorySizeGb:
+                        type: number
+                        description: 'Redis memory size in GiB. Defaulted to 1 GiB Module default: 1. (TF: memory_size_gb)'
+                      persistenceConfig:
+                        type: object
+                        properties:
+                          persistenceMode:
+                            type: string
+                          rdbSnapshotPeriod:
+                            type: string
+                        required:
+                        - persistenceMode
+                        - rdbSnapshotPeriod
+                        description: 'The Redis persistence configuration parameters. https://cloud.google.com/memorystore/docs/redis/reference/rest/v1/projects.locations.instances#persistenceconfig
+                          (TF: persistence_config)'
+                      readReplicasMode:
+                        type: string
+                        description: 'Read replicas mode. https://cloud.google.com/memorystore/docs/redis/reference/rest/v1/projects.locations.instances#readreplicasmode
+                          Module default: "READ_REPLICAS_DISABLED". (TF: read_replicas_mode)'
+                      redisConfigs:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'The Redis configuration parameters. See [more details](https://cloud.google.com/memorystore/docs/redis/reference/rest/v1/projects.locations.instances#Instance.FIELDS.redis_configs)
+                          (TF: redis_configs)'
+                      redisVersion:
+                        type: string
+                        description: 'The version of Redis software. (TF: redis_version)'
+                      region:
+                        type: string
+                        description: 'The GCP region to use. (TF: region)'
+                      replicaCount:
+                        type: number
+                        description: 'The number of replicas. If the tier is STANDARD_HA, it defaults to 1 when unspecified. (TF: replica_count)'
+                      reservedIpRange:
+                        type: string
+                        description: 'The CIDR range of internal addresses that are reserved for this instance. (TF: reserved_ip_range)'
+                      secondaryIpRange:
+                        type: string
+                        description: 'Optional. Additional IP range for node placement. Required when enabling read replicas on an existing
+                          instance. (TF: secondary_ip_range)'
+                      tier:
+                        type: string
+                        description: 'The service tier of the instance. https://cloud.google.com/memorystore/docs/redis/reference/rest/v1/projects.locations.instances#Tier
+                          Module default: "STANDARD_HA". (TF: tier)'
+                      transitEncryptionMode:
+                        type: string
+                        description: 'The TLS mode of the Redis instance, If not provided, TLS is enabled for the instance. Module default:
+                          "SERVER_AUTHENTICATION". (TF: transit_encryption_mode)'
+                  redisCluster:
+                    type: object
+                    description: 'Memorystore for Redis Cluster (modules/redis-cluster): engine redis, clusterMode true. Module defaults
+                      apply to unset fields; a field set here wins over the root field it maps from.'
+                    properties:
+                      authorizationMode:
+                        type: string
+                        description: 'The authorization mode of the Redis cluster. If not provided, auth feature is disabled for the cluster.
+                          Default value is AUTH_MODE_DISABLED. Possible values are: AUTH_MODE_UNSPECIFIED, AUTH_MODE_IAM_AUTH, AUTH_MODE_DISABLED
+                          Module default: "AUTH_MODE_DISABLED". (TF: authorization_mode)'
+                      clusterRole:
+                        type: string
+                        description: 'The role of the cluster in cross cluster replication. Possible values are: NONE, PRIMARY, SECONDARY
+                          (TF: cluster_role)'
+                      kmsKey:
+                        type: string
+                        description: 'The KMS key used to encrypt the at-rest data of the cluster (TF: kms_key)'
+                      network:
+                        type: array
+                        items:
+                          type: string
+                        description: 'List of consumer network where the network address of the discovery endpoint will be reserved, in
+                          the form of projects/{network_project_id_or_number}/global/networks/{network_id}. Currently, only one item is
+                          supported (TF: network)'
+                      nodeType:
+                        type: string
+                        description: 'The nodeType for the Redis cluster. If not provided, REDIS_HIGHMEM_MEDIUM will be used as default
+                          Possible values are: REDIS_SHARED_CORE_NANO, REDIS_HIGHMEM_MEDIUM, REDIS_HIGHMEM_XLARGE, REDIS_STANDARD_SMALL.
+                          (TF: node_type)'
+                      persistenceConfig:
+                        type: object
+                        properties:
+                          mode:
+                            type: string
+                            description: 'Default: "PERSISTENCE_MODE_UNSPECIFIED".'
+                          rdbConfig:
+                            type: object
+                            properties:
+                              rdbSnapshotPeriod:
+                                type: string
+                              rdbSnapshotStartTime:
+                                type: string
+                            description: 'Default: null.'
+                          aofConfig:
+                            type: object
+                            properties:
+                              appendFsync:
+                                type: string
+                        description: 'Persistence config (RDB, AOF) for the cluster (TF: persistence_config)'
+                      primaryCluster:
+                        type: string
+                        description: 'primary cluster that is used as the replication source for this secondary cluster. This is allowed
+                          to be set only for clusters whose cluster role is of type SECONDARY. Format: projects/{project}/locations/{region}/clusters/{cluster-id}
+                          (TF: primary_cluster)'
+                      redisConfigs:
+                        type: object
+                        properties:
+                          maxmemory-clients:
+                            type: string
+                          maxmemory:
+                            type: string
+                          maxmemory-policy:
+                            type: string
+                          notify-keyspace-events:
+                            type: string
+                          slowlog-log-slower-than:
+                            type: number
+                          maxclients:
+                            type: number
+                        description: 'Configure Redis Cluster behavior using a subset of native Redis configuration parameters (TF: redis_configs)'
+                      region:
+                        type: string
+                        description: 'The name of the region of the Redis cluster (TF: region)'
+                      replicaCount:
+                        type: number
+                        description: 'The number of replica nodes per shard. Each shard can have 0, 1, or 2 replica nodes. Replicas provide
+                          high availability and additional read throughput, and are evenly distributed across zones Module default: 0. (TF:
+                          replica_count)'
+                      secondaryClusters:
+                        type: array
+                        items:
+                          type: string
+                        description: 'List of secondary clusters that are replicating from this primary cluster. This is allowed to be set
+                          only for clusters whose cluster role is of type PRIMARY. Format: projects/{project}/locations/{region}/clusters/{cluster-id}
+                          (TF: secondary_clusters)'
+                      serviceConnectionPolicies:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          properties:
+                            description:
+                              type: string
+                            networkName:
+                              type: string
+                            networkProject:
+                              type: string
+                            subnetNames:
+                              type: array
+                              items:
+                                type: string
+                            limit:
+                              type: number
+                            labels:
+                              type: object
+                              additionalProperties:
+                                type: string
+                              description: 'Default: {}.'
+                          required:
+                          - networkName
+                          - networkProject
+                          - subnetNames
+                        description: 'The Service Connection Policies to create (TF: service_connection_policies)'
+                      shardCount:
+                        type: number
+                        description: 'Required. Number of shards for the Redis cluster Module default: 3. (TF: shard_count)'
+                      transitEncryptionMode:
+                        type: string
+                        description: 'The in-transit encryption for the Redis cluster. If not provided, encryption is disabled for the cluster.
+                          Default value is TRANSIT_ENCRYPTION_MODE_DISABLED. Possible values are: TRANSIT_ENCRYPTION_MODE_UNSPECIFIED, TRANSIT_ENCRYPTION_MODE_DISABLED,
+                          TRANSIT_ENCRYPTION_MODE_SERVER_AUTHENTICATION Module default: "TRANSIT_ENCRYPTION_MODE_DISABLED". (TF: transit_encryption_mode)'
+                      weeklyMaintenanceWindow:
+                        type: object
+                        properties:
+                          dayOfTheWeek:
+                            type: string
+                            description: 'Default: "DAY_OF_WEEK_UNSPECIFIED".'
+                          hours:
+                            type: string
+                          minutes:
+                            type: string
+                          seconds:
+                            type: string
+                          nanos:
+                            type: number
+                        description: 'Configure Redis Cluster behavior using a subset of native Redis configuration parameters (TF: weekly_maintenance_window)'
+                      zoneDistributionConfigMode:
+                        type: string
+                        description: 'The mode for zone distribution for Memorystore Redis cluster (Immutable). If not provided, MULTI_ZONE
+                          will be used as default value. Possible values are: MULTI_ZONE, SINGLE_ZONE Module default: "MULTI_ZONE". (TF:
+                          zone_distribution_config_mode)'
+                      zoneDistributionConfigZone:
+                        type: string
+                        description: 'The zone for single zone Memorystore Redis cluster (Immutable) (TF: zone_distribution_config_zone)'
+                  valkey:
+                    type: object
+                    description: 'Memorystore for Valkey (modules/valkey): engine valkey. Module defaults apply to unset fields; a field
+                      set here wins over the root field it maps from.'
+                    properties:
+                      authorizationMode:
+                        type: string
+                        description: 'The Immutable. Authorization mode of the instance. Possible values: AUTH_DISABLED IAM_AUTH Module
+                          default: "AUTH_DISABLED". (TF: authorization_mode)'
+                      automatedBackupConfig:
+                        type: object
+                        properties:
+                          startTime:
+                            type: string
+                          retention:
+                            type: string
+                        required:
+                        - startTime
+                        - retention
+                        description: 'The automated backup config for a instance (TF: automated_backup_config)'
+                      engineConfigs:
+                        type: object
+                        properties:
+                          maxmemory:
+                            type: string
+                          maxmemory-clients:
+                            type: string
+                          maxmemory-policy:
+                            type: string
+                          notify-keyspace-events:
+                            type: string
+                          slowlog-log-slower-than:
+                            type: number
+                          maxclients:
+                            type: number
+                          databases:
+                            type: number
+                          cluster-databases:
+                            type: number
+                        description: 'User-provided engine configurations for the instance (TF: engine_configs)'
+                      engineVersion:
+                        type: string
+                        description: 'Engine version of the instance Module default: "VALKEY_8_0". (TF: engine_version)'
+                      gcsSource:
+                        type: string
+                        description: 'GCS source for the instance. Format gs://bucket1/object1, gs://bucket2/folder2/object2 (TF: gcs_source)'
+                      instanceRole:
+                        type: string
+                        description: 'The role of the instance in cross instance replication. Possible values are: INSTANCE_ROLE_UNSPECIFIED,
+                          NONE, PRIMARY, SECONDARY (TF: instance_role)'
+                      kmsKey:
+                        type: string
+                        description: 'The KMS key used to encrypt the at-rest data of the cluster (TF: kms_key)'
+                      location:
+                        type: string
+                        description: 'The region where valkey cluster will be created (TF: location)'
+                      maintenanceVersion:
+                        type: string
+                        description: 'This field can be used to trigger self service update to indicate the desired maintenance version.
+                          The input to this field can be determined by the available_maintenance_versions field. Note: This field can only
+                          be specified when updating an existing cluster to a newer version. Downgrades are currently not supported! (TF:
+                          maintenance_version)'
+                      managedBackupSource:
+                        type: string
+                        description: 'Managed backup source for the instance. Format projects/{project}/locations/{location}/backupCollections/{collection}/backups/{backup}
+                          (TF: managed_backup_source)'
+                      mode:
+                        type: string
+                        description: 'cluster or cluster-disabled. Possible values: CLUSTER, CLUSTER_DISABLED (TF: mode)'
+                      network:
+                        type: string
+                        description: 'Name of the consumer network where the network address of the discovery endpoint will be reserved
+                          (TF: network)'
+                      networkProject:
+                        type: string
+                        description: 'project ID of the consumer network where the network address of the discovery endpoint will be reserved.
+                          Required for Shared VPC host (TF: network_project)'
+                      nodeType:
+                        type: string
+                        description: 'The nodeType for the valkey cluster. Possible values are: SHARED_CORE_NANO, HIGHMEM_MEDIUM, HIGHMEM_XLARGE,
+                          STANDARD_SMALL, CUSTOM_MICRO, CUSTOM_MINI, HIGHCPU_MEDIUM, STANDARD_LARGE, HIGHMEM_2XLARGE, CUSTOM_PICO (TF: node_type)'
+                      persistenceConfig:
+                        type: object
+                        properties:
+                          mode:
+                            type: string
+                          rdbConfig:
+                            type: object
+                            properties:
+                              rdbSnapshotPeriod:
+                                type: string
+                              rdbSnapshotStartTime:
+                                type: string
+                            description: 'Default: null.'
+                          aofConfig:
+                            type: object
+                            properties:
+                              appendFsync:
+                                type: string
+                            required:
+                            - appendFsync
+                            description: 'Default: null.'
+                        description: 'User-provided persistence configurations for the instance (TF: persistence_config)'
+                      primaryInstance:
+                        type: string
+                        description: 'primary instance that is used as the replication source for this secondary instance. This is allowed
+                          to be set only for instances whose instance role is of type SECONDARY. Format: projects/{project}/locations/{region}/instances/{instance-id}
+                          (TF: primary_instance)'
+                      replicaCount:
+                        type: number
+                        description: 'Number of replica nodes per shard. If omitted the default is 0 replicas Module default: 0. (TF: replica_count)'
+                      secondaryInstance:
+                        type: array
+                        items:
+                          type: string
+                        description: 'List of secondary instances that are replicating from this primary instance. This is allowed to be
+                          set only for instances whose instance role is of type PRIMARY. Format: projects/{project}/locations/{region}/instances/{instance-id}
+                          (TF: secondary_instance)'
+                      serverCaMode:
+                        type: string
+                        description: 'The Server CA mode of the instance. Possible values: GOOGLE_MANAGED_PER_INSTANCE_CA, GOOGLE_MANAGED_SHARED_CA,
+                          CUSTOMER_MANAGED_CAS_CA, SERVER_CA_MODE_UNSPECIFIED (TF: server_ca_mode)'
+                      serverCaPool:
+                        type: string
+                        description: 'The customer-managed CA pool resource name. Format: projects/{project}/locations/{location}/caPools/{caPoolId}
+                          (TF: server_ca_pool)'
+                      serviceConnectionPolicies:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          properties:
+                            subnetNames:
+                              type: array
+                              items:
+                                type: string
+                            description:
+                              type: string
+                            limit:
+                              type: number
+                            labels:
+                              type: object
+                              additionalProperties:
+                                type: string
+                              description: 'Default: {}.'
+                          required:
+                          - subnetNames
+                        description: 'The Service Connection Policies to create. Required to create service connection policy. Not needed
+                          if service connection policy already exist (TF: service_connection_policies)'
+                      shardCount:
+                        type: number
+                        description: 'Number of shards for the instance Module default: 3. (TF: shard_count)'
+                      transitEncryptionMode:
+                        type: string
+                        description: 'Immutable. In-transit encryption mode of the instance. Possible values: TRANSIT_ENCRYPTION_DISABLED
+                          SERVER_AUTHENTICATION Module default: "TRANSIT_ENCRYPTION_DISABLED". (TF: transit_encryption_mode)'
+                      weeklyMaintenanceWindow:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            dayOfWeek:
+                              type: string
+                            startTimeHour:
+                              type: string
+                            startTimeMinutes:
+                              type: string
+                            startTimeSeconds:
+                              type: string
+                            startTimeNanos:
+                              type: string
+                          required:
+                          - dayOfWeek
+                        description: 'Maintenance window that is applied to resources covered by this policy. Minimum 1. For the current
+                          version, the maximum number of weekly_window is expected to be one. Possible values for day_of_the_week are: DAY_OF_WEEK_UNSPECIFIED,
+                          MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY (TF: weekly_maintenance_window)'
+                      zoneDistributionConfigMode:
+                        type: string
+                        description: 'The mode for zone distribution for Memorystore valkey cluster (Immutable). If not provided, MULTI_ZONE
+                          will be used as default value. Possible values are: MULTI_ZONE, SINGLE_ZONE Module default: "MULTI_ZONE". (TF:
+                          zone_distribution_config_mode)'
+                      zoneDistributionConfigZone:
+                        type: string
+                        description: 'The zone for single zone Memorystore valkey cluster (Immutable) (TF: zone_distribution_config_zone)'
+                  memcache:
+                    type: object
+                    description: 'Memorystore for Memcached (modules/memcache): engine memcached. Module defaults apply to unset fields;
+                      a field set here wins over the root field it maps from.'
+                    properties:
+                      authorizedNetwork:
+                        type: string
+                        description: 'The full name of the Google Compute Engine network to which the instance is connected. If left unspecified,
+                          the default network will be used. (TF: authorized_network)'
+                      cpuCount:
+                        type: number
+                        description: 'Number of CPUs per node Module default: 1. (TF: cpu_count)'
+                      displayName:
+                        type: string
+                        description: 'An arbitrary and optional user-provided name for the instance. (TF: display_name)'
+                      maintenancePolicy:
+                        type: object
+                        properties:
+                          day:
+                            type: string
+                          duration:
+                            type: string
+                          startTime:
+                            type: object
+                            properties:
+                              hours:
+                                type: number
+                              minutes:
+                                type: number
+                              seconds:
+                                type: number
+                              nanos:
+                                type: number
+                            required:
+                            - hours
+                            - minutes
+                            - seconds
+                            - nanos
+                        required:
+                        - day
+                        - duration
+                        - startTime
+                        description: 'The maintenance policy for an instance. (TF: maintenance_policy)'
+                      memcacheVersion:
+                        type: string
+                        description: 'The major version of Memcached software. (TF: memcache_version)'
+                      memorySizeMb:
+                        type: number
+                        description: 'Memcache memory size in MiB. Defaulted to 1024 Module default: 1024. (TF: memory_size_mb)'
+                      nodeCount:
+                        type: number
+                        description: 'Number of nodes in the memcache instance. Module default: 1. (TF: node_count)'
+                      params:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: 'Parameters for the memcache process (TF: params)'
+                      region:
+                        type: string
+                        description: 'The GCP region to use. (TF: region)'
+                      zones:
+                        type: array
+                        items:
+                          type: string
+                        description: 'Zones where memcache nodes should be provisioned. If not provided, all zones will be used. (TF: zones)'
           status:
             type: object
             properties:
               message:
                 type: string
+              endpoint:
+                type: object
+                description: Where clients connect (primary / configuration / discovery endpoint), same path on every cloud.
+                properties:
+                  address:
+                    type: string
+                  port:
+                    type: integer
+              readerEndpoint:
+                type: object
+                description: Read-only endpoint, where the product has one.
+                properties:
+                  address:
+                    type: string
+                  port:
+                    type: integer
               aws:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              gcp:
                 type: object
                 x-kubernetes-preserve-unknown-fields: true
               guardrails:

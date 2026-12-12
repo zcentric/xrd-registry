@@ -28,11 +28,13 @@ spec:
             x-kubernetes-validations:
             - rule: "self.provider != 'aws' || has(self.aws)"
               message: "spec.aws is required when provider is aws"
+            - rule: "self.provider != 'gcp' || has(self.gcp)"
+              message: "spec.gcp is required when provider is gcp"
             properties:
               provider:
                 type: string
                 description: Cloud to look in.
-                enum: [aws]
+                enum: [aws, gcp]
               aws:
                 type: object
                 required: [region]
@@ -62,6 +64,17 @@ spec:
                       intra: { type: string, description: "default: intra" }
                       redshift: { type: string, description: "default: redshift" }
                       outpost: { type: string, description: "default: outpost" }
+              gcp:
+                type: object
+                required: [name]
+                description: One VPC network, by name (Compute networks carry no labels to filter on).
+                properties:
+                  name:
+                    type: string
+                    description: Network name, e.g. prod-vpc.
+                  project:
+                    type: string
+                    description: "Project the network lives in (Shared VPC host). Default: the registry setting gcpProject."
           status:
             type: object
             properties:
@@ -72,6 +85,10 @@ spec:
               aws:
                 type: object
                 description: Named like terraform-aws-modules/vpc outputs, camelCased (see USAGE.md).
+                x-kubernetes-preserve-unknown-fields: true
+              gcp:
+                type: object
+                description: Named like terraform-google-modules/network outputs, camelCased (see USAGE.md).
                 x-kubernetes-preserve-unknown-fields: true
               guardrails:
                 type: object

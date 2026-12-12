@@ -11,6 +11,6 @@ cross-cloud spec in your Helm chart, platform policy enforced underneath.
 | Kind | Clouds | Type | Docs |
 |------|--------|------|------|
 | [Bucket](xrds/bucket/README.md) | aws | resource | README, USAGE, IAM, TROUBLESHOOTING |
-| [Cache](xrds/cache/README.md) | aws | resource (needs a NetworkLookup) | README, USAGE, IAM, TROUBLESHOOTING |
-| [NetworkLookup](xrds/networklookup/README.md) | aws | data source | README, USAGE, IAM, TROUBLESHOOTING |
+| [Cache](xrds/cache/README.md) | aws, gcp | resource (needs a NetworkLookup) | README, USAGE, IAM, TROUBLESHOOTING |
+| [NetworkLookup](xrds/networklookup/README.md) | aws, gcp | data source | README, USAGE, IAM, TROUBLESHOOTING |
 | [Guardrail](xrds/guardrail/README.md) | — | platform policy (cluster-scoped) | README, USAGE, IAM, TROUBLESHOOTING |

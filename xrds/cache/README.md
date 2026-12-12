@@ -1,15 +1,22 @@
 # Cache
 
-A managed in-memory cache: Redis OSS, Valkey or Memcached. App teams give a name, a node
-type and the network to run in. The platform's Guardrails decide the security settings
-(encryption, TLS mode, security group), and the composition builds every resource the
-cache needs. On AWS this is ElastiCache.
+A managed in-memory cache: Redis OSS, Valkey or Memcached, on AWS (ElastiCache) or GCP
+(Memorystore). App teams give a name, a region, an engine and the network to run in. The
+platform's Guardrails decide the security settings, and the composition builds every resource
+the cache needs.
+
+Settings that mean the same thing on both clouds sit at the root of the spec (`engine`,
+`engineVersion`, `replicas`, `transitEncryption` …), so one spec works on either cloud. The
+platform maps them to each cloud's values: `engineVersion: "7.2"` becomes `7.2` on AWS and
+`REDIS_7_2` on GCP. The cloud block (`aws:`, `gcp:`) holds everything else, and a field set
+there wins over the root field it maps from. Use that when the mapping doesn't know a value
+yet, e.g. `gcp.redis.redisVersion: REDIS_8_0`.
 
 ## Minimal example
 
 ```yaml
 apiVersion: platform.zcentric.com/v1alpha1
-kind: NetworkLookup            # finds the VPC once per namespace; see xrds/networklookup
+kind: NetworkLookup            # finds the network once per namespace; see xrds/networklookup
 metadata: { name: main, namespace: my-team }
 spec:
   provider: aws
@@ -21,30 +28,32 @@ metadata: { name: sessions, namespace: my-team }
 spec:
   name: my-team-sessions
   provider: aws
+  region: us-east-1
+  networkRef: { name: main }
   aws:
-    region: us-east-1
     nodeType: cache.t4g.micro
-    networkRef: { name: main }
 ```
 
-The result is a single-node Redis replication group, encrypted at rest and in transit. It
-sits in the VPC's elasticache subnets (or its private subnets if it has none) and gets its
-own security group, which opens no ports until you add `securityGroupRules`. Connect to
-`status.aws.replicationGroupPrimaryEndpointAddress`.
+On AWS the result is a single-node Redis replication group, encrypted at rest and in transit.
+It sits in the VPC's elasticache subnets (or its private subnets if it has none) and gets its
+own security group, which opens no ports until you add `aws.securityGroupRules`.
+
+The same cache on GCP: `provider: gcp`, a GCP region, a `provider: gcp` NetworkLookup, and
+`gcp: { redis: { memorySizeGb: 1 } }`. That builds a Memorystore for Redis `STANDARD_HA`
+instance with TLS, authorized on the network.
+
+Connect to `status.endpoint.address`:`status.endpoint.port` on either cloud.
 
 ## What gets created
 
-The XRD models `terraform-aws-modules/elasticache/aws@1.11.2`, root module only (see
-[reference.yaml](reference.yaml)). 62 of the module's inputs are fields under `spec.aws`;
-6 are not, and USAGE.md gives the reason for each. As in the module, each resource is
-created only when the fields that drive it say so.
+| Cloud | Reference module | Resources |
+|-------|------------------|-----------|
+| aws | `terraform-aws-modules/elasticache/aws@1.11.2`, root module: 62 inputs under `spec.aws`, 6 not modelled | `ReplicationGroup` (default), or a standalone `Cluster` (`engine: memcached`, or `createReplicationGroup: false`); `GlobalReplicationGroup` (`createPrimaryGlobalReplicationGroup`); a member `Cluster` (`createCluster` with a replication group); `SubnetGroup`; `ParameterGroup` (`spec.parameters` or `createParameterGroup`); `ec2 SecurityGroup` with one `SecurityGroupIngressRule`/`EgressRule` per `securityGroupRules` key; one `cloudwatchlogs Group` per `logDeliveryConfiguration` key with `destinationType: cloudwatch-logs` and `createCloudwatchLogGroup` (default true), Redis/Valkey only |
+| gcp | `terraform-google-modules/memorystore/google@16.4.1`, one sub-block per product: Redis 19, Redis Cluster 17, Valkey 26, Memcached 10 inputs | one product, picked by `engine` and `clusterMode`: redis → `redis Instance` (`gcp.redis`); redis + clusterMode → `redis Cluster` (`gcp.redisCluster`); valkey → `memorystore Instance` (`gcp.valkey`); memcached → `memcache Instance` (`gcp.memcache`). Redis Cluster and Valkey also get one `networkconnectivity ServiceConnectionPolicy` per `serviceConnectionPolicies` key |
 
-| Cloud | Resources |
-|-------|-----------|
-| aws | `ReplicationGroup` (default), or a standalone `Cluster` (`createReplicationGroup: false`, Memcached); `GlobalReplicationGroup` (`createPrimaryGlobalReplicationGroup`); a member `Cluster` (`createCluster` with a replication group); `SubnetGroup`; `ParameterGroup` (`createParameterGroup`); `ec2 SecurityGroup` with one `SecurityGroupIngressRule`/`EgressRule` per `securityGroupRules` key; one `cloudwatchlogs Group` per `logDeliveryConfiguration` key with `destinationType: cloudwatch-logs` and `createCloudwatchLogGroup` (default true), Redis/Valkey only |
-
-The supporting resources are created first. The replication group or cluster waits for
-their IDs.
+[reference.yaml](reference.yaml) lists every module input and why the few that aren't fields
+aren't. As in the modules, each resource is created only when the fields that drive it say
+so, and dependants wait for the IDs of what they use.
 
 ## Guardrails
 
@@ -52,18 +61,25 @@ Policy comes from `Guardrail` resources that the platform team deploys. A sugges
 is in [examples/guardrail-baseline.yaml](examples/guardrail-baseline.yaml); it is not
 installed by default. In plain words it:
 
-- always encrypts the cache at rest and in transit;
-- always gives the cache its own security group;
-- rejects `transitEncryptionMode: preferred`, which still accepts plaintext connections;
-- turns on automatic minor upgrades and 7 days of snapshots, unless the team chooses otherwise;
+- always uses TLS in transit, on every cloud. The lock is on the root `transitEncryption`, so
+  it also binds `aws.transitEncryptionEnabled` and `gcp.<product>.transitEncryptionMode`.
+  GCP Memcached has no TLS, so the baseline rejects it unless the Guardrail has an exception;
+- always encrypts AWS caches at rest (GCP always does);
+- always gives an AWS cache its own security group;
+- rejects `aws.transitEncryptionMode: preferred`, which still accepts plaintext connections;
+- turns on automatic minor upgrades and 7 days of snapshots on AWS, unless the team chooses otherwise;
 - allows `Retain` or `Delete`, not `Force`.
 
 ## Dependencies
 
-The cache uses `spec.aws.networkRef.name`, a [NetworkLookup](../networklookup/README.md) in
-the same namespace. It needs that lookup's VPC id and the subnets of one tier. Until the
-lookup is Ready, a new cache composes nothing and says what it is waiting for. A live cache
-keeps its resources if the lookup goes away. Instead of `networkRef` you can set
-`vpcId` and `subnetIds` yourself.
+`spec.networkRef.name` names a [NetworkLookup](../networklookup/README.md) in the same
+namespace, for the same cloud. On AWS the cache uses its VPC and the subnets of one tier; on
+GCP, its network. Until the lookup is Ready, a new cache composes nothing and says what it is
+waiting for. A live cache keeps its resources if the lookup goes away. Instead of `networkRef`
+you can set the cloud's own fields: `aws.vpcId` and `aws.subnetIds`, or
+`gcp.<product>.authorizedNetwork` / `network`.
+
+GCP needs the registry setting `gcpProject` (chart value `gcp.project`) for Valkey and for
+NetworkLookup.
 
 See [USAGE.md](USAGE.md), [IAM.md](IAM.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
