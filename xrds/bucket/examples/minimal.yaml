@@ -1,0 +1,10 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Bucket
+metadata:
+  name: assets
+  namespace: default
+spec:
+  name: example-assets
+  provider: aws
+  aws:
+    region: us-east-1

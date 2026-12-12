@@ -1,0 +1,86 @@
+"""Every registry XRD follows AGENTS.md. Runs for each xrds/<name>/ (not _template)."""
+from pathlib import Path
+
+import pytest
+import yaml
+
+from registry.core.guardrails import validate
+
+XRDS = sorted(p for p in Path('xrds').iterdir() if p.is_dir() and not p.name.startswith('_'))
+RESOURCE_XRDS = [p for p in XRDS if p.name != 'guardrail']
+DOCS = ('README.md', 'IAM.md', 'USAGE.md', 'TROUBLESHOOTING.md')
+
+
+def spec_schema(xrd_dir):
+    d = yaml.safe_load((xrd_dir / 'definition.yaml').read_text())
+    v = next(v for v in d['spec']['versions'] if v.get('referenceable'))
+    return d, v['schema']['openAPIV3Schema']['properties']['spec']
+
+
+def schema_has(schema, path):
+    node = schema
+    for part in path.split('.'):
+        props = node.get('properties') or {}
+        if part in props:
+            node = props[part]
+        elif node.get('x-kubernetes-preserve-unknown-fields') or isinstance(node.get('additionalProperties'), dict):
+            return True
+        else:
+            return False
+    return True
+
+
+@pytest.mark.parametrize('xrd', XRDS, ids=lambda p: p.name)
+def test_docs_present(xrd):
+    for doc in DOCS:
+        assert (xrd / doc).is_file() and (xrd / doc).read_text().strip(), f'{xrd.name}/{doc} missing or empty'
+    assert '__KIND__' not in ''.join((xrd / d).read_text() for d in DOCS), 'template placeholders left'
+
+
+@pytest.mark.parametrize('xrd', XRDS, ids=lambda p: p.name)
+def test_composition_points_at_class(xrd):
+    d, _ = spec_schema(xrd)
+    comp = yaml.safe_load((xrd / 'composition.yaml').read_text())
+    steps = comp['spec']['pipeline']
+    assert len(steps) == 1 and steps[0]['functionRef']['name'] == 'function-pythonic'
+    composite = steps[0]['input']['composite']
+    assert '\n' not in composite, 'no inline Python in compositions'
+    assert composite == f"registry.xrds.{xrd.name}.{d['spec']['names']['kind']}"
+
+
+@pytest.mark.parametrize('xrd', RESOURCE_XRDS, ids=lambda p: p.name)
+def test_shared_fields(xrd):
+    d, schema = spec_schema(xrd)
+    assert d['apiVersion'] == 'apiextensions.crossplane.io/v2' and d['spec']['scope'] == 'Namespaced'
+    assert d['spec']['group'] == 'platform.zcentric.com'
+    props = schema['properties']
+    assert {'name', 'provider'} <= set(schema['required'])
+    assert props['name']['pattern'] == '^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$'
+    for cloud in props['provider']['enum']:
+        assert cloud in props, f'provider {cloud} has no spec.{cloud} block'
+        assert any(f"has(self.{cloud})" in r['rule'] for r in schema['x-kubernetes-validations'])
+    assert 'managed-by' in props['tags']['x-kubernetes-validations'][0]['rule']
+    if 'deletionPolicy' in props:
+        assert 'default' not in props['deletionPolicy'], 'deletionPolicy must not have a schema default'
+
+
+@pytest.mark.parametrize('xrd', RESOURCE_XRDS, ids=lambda p: p.name)
+def test_reference_supported_fields_in_schema(xrd):
+    _, schema = spec_schema(xrd)
+    ref = yaml.safe_load((xrd / 'reference.yaml').read_text())
+    for cloud, c in ref['clouds'].items():
+        names = [v['name'] for v in c['variables']]
+        assert len(names) == len(set(names)), f'{cloud}: duplicate variables in reference.yaml'
+        for v in c['variables']:
+            assert v['status'] in ('supported', 'unsupported'), v
+            if v['status'] == 'supported':
+                assert schema_has(schema, f"{cloud}.{v['field']}"), f"{cloud}.{v['field']} not in schema"
+            else:
+                assert v.get('reason'), f"{v['name']}: unsupported needs a reason"
+
+
+@pytest.mark.parametrize('xrd', RESOURCE_XRDS, ids=lambda p: p.name)
+def test_baseline_guardrail_valid(xrd):
+    _, schema = spec_schema(xrd)
+    g = yaml.safe_load((xrd / 'examples' / 'guardrail-baseline.yaml').read_text())
+    assert validate(g, schema) == []

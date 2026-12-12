@@ -29,7 +29,7 @@ continue:
 
 | Missing | Build per plan |
 |---------|----------------|
-| `Makefile`, `hack/` (kind + aws-emulator + Crossplane + providers) | Task 1 |
+| `Makefile`, `hack/` (aws-emulator + Crossplane + providers on OrbStack k8s) | Task 1 |
 | `python/registry/core/` | Task 2 |
 | `charts/xrd-registry/` | Task 3 |
 
@@ -93,10 +93,19 @@ Shared field rules (all in `xrds/_template/definition.yaml` already):
 | `tags` | `map[string]string`. Org tags `managed-by=crossplane`, `xr-namespace`, `xr-name` are added by the base class; consumers setting those keys are **rejected** (CEL + base class). Cloud code puts `self.tags` on every taggable resource. |
 | `deletionPolicy` | `Delete \| Retain \| Force`. **No schema default** — unset means the Guardrail default, else `Retain`. Absent on data-source XRDs. |
 
-Per-cloud fields: TF variable `snake_case` → `camelCase`; keep the module's types,
-nesting and defaults. **Every** module input that maps to a provider field is in the
+Per-cloud fields: TF variable `snake_case` → `camelCase`; keep the module's types and
+nesting. **Every** module input that maps to a provider field is in the
 schema — the platform team restricts them at runtime with `Guardrail`s, not by
-leaving them out.
+leaving them out. Generate the cloud block with `hack/tfschema.py` (usage in its header).
+
+Module defaults are **never** schema defaults (a schema default makes every field "set",
+so Guardrail `defaults` could never apply). They live in `<cloud>.py` as
+`MODULE_DEFAULTS` (generate with `hack/tfschema.py … defaults`), applied under the
+effective spec: `{**MODULE_DEFAULTS, **c.cloud_spec}`. The schema description names the
+module default.
+
+Mirror the module's own logic for which resources exist and how inputs are normalised
+(e.g. `"true"`/`Enabled` statuses, filter shapes): users bring module knowledge with them.
 
 ### deletionPolicy
 
@@ -148,8 +157,19 @@ class Bucket(RegistryComposite):
 
 Helpers cloud modules use: `self.xr_name`, `self.effective` (whole effective spec, plain
 dict), `self.cloud_spec` (`effective[provider]`), `self.deletion_policy`, `self.tags`;
-later for dependencies `self.require(...)`, `self.keep_observed()`. The base class sets
+`self.setting(key)` (registry settings ConfigMap `xrd-registry-settings` from chart values,
+e.g. `awsAccountId`, `awsPartition`; None when unset); later for dependencies
+`self.require(...)`, `self.keep_observed()`. The base class sets
 `managementPolicies` and `providerConfigRef` on every `*.m.upbound.io` resource.
+
+Cloud code rejects spec combinations the schema can't express by raising `ValueError`;
+the base turns it into a fatal `InvalidSpec` result naming the field. Sub-resources take
+the parent's id as an observed wrapper (`bucket.status.atProvider.id`): until it is known
+function-pythonic leaves them out, so they are created after the parent exists.
+
+`registry/core/compat.py` patches function-pythonic v0.7.1 so a required resource with
+zero matches (e.g. no Guardrails yet) counts as supplied; without it every reconcile after
+the first stops before composing. Keep it until upstream fixes `get_requireds`.
 
 function-pythonic facts: `self.requireds.<name>(kind, apiVersion, name=…)` or
 `labels={}` (empty = every object of that kind); a plain dict converts with
@@ -259,7 +279,7 @@ Three layers, run in order; all must pass before an XRD is done.
 |-------|---------|---------------|--------|
 | unit | `make test` (pytest) | no | helpers, lookup logic (botocore `Stubber`), consistency checks |
 | render | `make render XRD=<name>` (pytest via `tests/harness.py`, which runs function-pythonic's `FunctionRunner` like Crossplane does) | no | composed resources for each example; guardrail cases; dependency-missing cases |
-| e2e | `make e2e XRD=<name>` | kind + aws-emulator | XR goes Ready; resources exist in the emulator with guardrail config; forbidden XR rejected; deletionPolicy delete behaviour |
+| e2e | `make e2e XRD=<name>` | OrbStack k8s + aws-emulator | XR goes Ready; resources exist in the emulator with guardrail config; forbidden XR rejected; deletionPolicy delete behaviour |
 
 Required tests per XRD:
 - render: minimal example; full example; the example baseline Guardrail applied
@@ -275,9 +295,13 @@ Required tests per XRD:
 
 ### Cluster rule — never break this
 
-Only the local kind cluster `xrd-registry` is ever touched. Every command uses
-`--context kind-xrd-registry` (kubectl), `--kube-context kind-xrd-registry` (helm)
-or `--name xrd-registry` (kind) — in scripts use `k`/`h` from `hack/lib.sh`.
+Only OrbStack's local Kubernetes (context `orbstack`) is ever touched. Every command uses
+`--context orbstack` (kubectl) or `--kube-context orbstack` (helm) — in scripts use `k`/`h`
+from `hack/lib.sh`, whose guard refuses to run unless `orbstack` points at OrbStack's local
+API. Other contexts that merely contain "orbstack" (e.g. `rush-orbstack`) are not it.
+The cluster is shared with other local work: install only into `crossplane-system` and
+`aws-emulator`, and `make down` removes only what `make up install` added — never reset
+or delete the OrbStack cluster.
 Never rely on the current context; it may be a real cluster. `make check-context`
 fails on violations.
 
@@ -296,7 +320,7 @@ each XRD's TROUBLESHOOTING.md.
 | README.md | what it is, minimal example, resources composed per cloud, the suggested baseline Guardrail in plain words, dependencies |
 | USAGE.md | full field reference (from `reference.yaml`), examples minimal → full, Helm usage, deletionPolicy incl. how to delete a `Retain` resource, status fields |
 | IAM.md | per cloud: provider permissions (actions on which resources), function permissions for lookups |
-| TROUBLESHOOTING.md | failure states and their messages, how to read XR/MR conditions with `kubectl --context kind-xrd-registry`, emulator gaps |
+| TROUBLESHOOTING.md | failure states and their messages, how to read XR/MR conditions with `kubectl --context orbstack`, emulator gaps |
 
 ## Definition of done (per XRD)
 

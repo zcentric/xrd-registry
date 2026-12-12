@@ -1,0 +1,58 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Bucket
+metadata:
+  name: logs
+  namespace: default
+spec:
+  name: example-logs
+  provider: aws
+  deletionPolicy: Delete
+  tags:
+    team: platform
+    cost-center: "1234"
+  aws:
+    region: us-east-1
+    controlObjectOwnership: true
+    objectOwnership: BucketOwnerEnforced
+    versioning:
+      enabled: "true"
+    serverSideEncryptionConfiguration:
+      rule:
+        bucketKeyEnabled: true
+        applyServerSideEncryptionByDefault:
+          sseAlgorithm: AES256
+    attachDenyInsecureTransportPolicy: true
+    attachRequireLatestTlsPolicy: true
+    attachPolicy: true
+    policy: |
+      {"Version":"2012-10-17","Statement":[{"Sid":"AllowReadFromRole","Effect":"Allow",
+        "Principal":{"AWS":"arn:aws:iam::000000000000:role/reader"},
+        "Action":"s3:GetObject","Resource":"_S3_BUCKET_ARN_/*"}]}
+    lifecycleRule:
+    - id: expire-old
+      enabled: true
+      filter:
+        prefix: tmp/
+      expiration:
+        days: 30
+      noncurrentVersionExpiration:
+        days: 7
+    - id: archive
+      enabled: true
+      filter:
+        prefix: archive/
+        tags: { tier: cold }
+      transition:
+      - days: 90
+        storageClass: GLACIER
+    corsRule:
+    - allowedMethods: [GET]
+      allowedOrigins: ["https://example.com"]
+      maxAgeSeconds: 3000
+    intelligentTiering:
+      general:
+        status: Enabled
+        tiering:
+          ARCHIVE_ACCESS: { days: 180 }
+    metricConfiguration:
+    - name: whole-bucket

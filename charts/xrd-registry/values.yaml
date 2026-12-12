@@ -2,6 +2,16 @@
 xrds:
   guardrail:
     enabled: true
+  bucket:
+    enabled: true
+
+# Read by compositions through the xrd-registry-settings ConfigMap.
+aws:
+  # Account Crossplane works in. Needed only by features that put the account id in a policy
+  # (WAF log delivery, inventory/analytics self destination, _AWS_ACCOUNT_ID_ in aws.policy,
+  # directory-bucket policies). Leave empty and those features are rejected with a message.
+  accountId: ""
+  partition: aws
 
 function:
   package: xpkg.crossplane.io/crossplane-contrib/function-pythonic:v0.7.1

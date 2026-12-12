@@ -25,8 +25,11 @@ def _matches(sel: dict, obj: dict) -> bool:
     return False
 
 
-def run(xr: dict, composite: str, observed: dict | None = None, cluster: list | None = None) -> dict:
-    """Returns {'xr': desired composite, 'resources': {name: obj}, 'results': [...], 'requirements': {...}}."""
+def run(xr: dict, composite: str, observed: dict | None = None, cluster: list | None = None,
+        bootstrap: dict | None = None) -> dict:
+    """Returns {'xr': desired composite, 'resources': {name: obj}, 'results': [...], 'requirements': {...},
+    'passes': n}. `bootstrap` = requirements from an earlier reconcile, answered before the first
+    call (Crossplane does this from the second reconcile on)."""
     request = {
         'meta': {'tag': 'test'},
         'input': {'apiVersion': 'pythonic.fn.crossplane.io/v1alpha1', 'kind': 'Composite',
@@ -36,7 +39,14 @@ def run(xr: dict, composite: str, observed: dict | None = None, cluster: list | 
     }
     runner = FunctionRunner()
     asked = None
+    if bootstrap:
+        asked = bootstrap
+        request['requiredResources'] = {
+            name: {'items': [{'resource': o} for o in (cluster or []) if _matches(sel, o)]}
+            for name, sel in bootstrap.items()}
+    passes = 0
     for _ in range(5):
+        passes += 1
         req = json_format.ParseDict(request, fnv1.RunFunctionRequest())
         resp = json_format.MessageToDict(asyncio.run(runner.RunFunction(req)))
         wanted = (resp.get('requirements') or {}).get('resources') or {}
@@ -53,6 +63,9 @@ def run(xr: dict, composite: str, observed: dict | None = None, cluster: list | 
         'resources': {k: v.get('resource') for k, v in (desired.get('resources') or {}).items()},
         'results': resp.get('results') or [],
         'requirements': asked or {},
+        'passes': passes,
+        'ready': {k: v.get('ready') for k, v in (desired.get('resources') or {}).items()},
+        'conditions': resp.get('conditions') or [],
     }
 
 

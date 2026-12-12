@@ -1,9 +1,10 @@
 """RegistryComposite: everything every XRD shares. See AGENTS.md "Composition pattern"."""
 import json
+import os
 
 from crossplane.pythonic import BaseComposite
 
-from . import API_VERSION
+from . import API_VERSION, compat  # noqa: F401  (compat patches function-pythonic on import)
 from .deletion import management_policies
 from .guardrails import evaluate
 from .tags import merge, org_tags, reserved_used
@@ -18,6 +19,7 @@ class RegistryComposite(BaseComposite):
     CLOUDS: dict = {}           # provider name -> module with compose(composite)
     OWNS_RESOURCES = True       # False for data-source (Lookup) XRDs
     PROVIDER_CONFIG = {'kind': 'ClusterProviderConfig', 'name': 'default'}
+    SETTINGS_NAME = 'xrd-registry-settings'   # ConfigMap the chart writes in its release namespace
 
     def compose(self):
         spec = plain(self.spec) or {}
@@ -47,7 +49,10 @@ class RegistryComposite(BaseComposite):
         self.deletion_policy = ev.deletion_policy
         self.tags = merge(spec.get('tags'), org_tags(self.xr_namespace, self.xr_name))
 
-        self.CLOUDS[provider].compose(self)
+        try:
+            self.CLOUDS[provider].compose(self)
+        except ValueError as e:  # cloud code rejects spec combinations the schema cannot express
+            return self._reject('InvalidSpec', str(e))
 
         if self.OWNS_RESOURCES:
             policies = management_policies(self.deletion_policy)
@@ -57,8 +62,14 @@ class RegistryComposite(BaseComposite):
                     resource.spec.providerConfigRef = self.PROVIDER_CONFIG
 
         self.status.guardrails = {'applied': ev.applied, 'exceptions': ev.exceptions}
-        if not self.status.message:
-            self.status.message = 'Ready' if self.ready else 'Reconciling'
+        if not self.status.message:  # readiness itself is the Ready condition Crossplane derives
+            self.status.message = 'Composed'
+
+    def setting(self, key: str) -> str | None:
+        """A value from the registry settings ConfigMap (chart values), or None."""
+        ns = os.environ.get('XRD_REGISTRY_NAMESPACE', 'crossplane-system')
+        cm = self.requireds.settings('ConfigMap', 'v1', namespace=ns, name=self.SETTINGS_NAME)
+        return (plain(cm[0].data) or {}).get(key) if len(cm) else None
 
     def _reject(self, reason: str, message: str):
         # Fatal: Crossplane applies nothing from this run, existing composed resources stay untouched.

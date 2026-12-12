@@ -1,18 +1,12 @@
 #!/usr/bin/env bash
-# Idempotent: kind cluster + aws-emulator + Crossplane v2 + provider-aws (namespaced MRs).
+# Idempotent: aws-emulator + Crossplane v2 + provider-aws (namespaced MRs) on OrbStack Kubernetes.
+# The cluster is shared with other local work: everything lives in aws-emulator / crossplane-system.
 source "$(dirname "$0")/lib.sh"
 
-if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
-  log "creating kind cluster $CLUSTER"
-  PREV_CTX=$(kubectl config current-context 2>/dev/null || true)
-  kind create cluster --name "$CLUSTER" --config "$ROOT/hack/kind.yaml"
-  # kind switches current-context; put the user's back so nothing else lands on kind by surprise.
-  [[ -n "$PREV_CTX" ]] && kubectl config use-context "$PREV_CTX" >/dev/null
-fi
-
 log "aws-emulator"
-docker image inspect aws-emulator:local >/dev/null 2>&1 || docker build -t aws-emulator:local "$ROOT/hack/emulator"
-kind load docker-image aws-emulator:local --name "$CLUSTER" >/dev/null
+# OrbStack Kubernetes runs images from the local Docker engine directly (imagePullPolicy: Never).
+docker --context orbstack image inspect aws-emulator:local >/dev/null 2>&1 \
+  || docker --context orbstack build -t aws-emulator:local "$ROOT/hack/emulator"
 k apply -f "$ROOT/hack/emulator/deploy.yaml" >/dev/null
 "$ROOT/hack/emulator/certs.sh"
 

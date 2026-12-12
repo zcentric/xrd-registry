@@ -27,6 +27,9 @@ spec:
             {{- range .Values.function.extraArgs }}
             - {{ . | quote }}
             {{- end }}
+            env:
+            - name: XRD_REGISTRY_NAMESPACE   # where the settings ConfigMap lives
+              value: {{ .Release.Namespace }}
   serviceAccountTemplate:
     metadata:
       name: function-pythonic

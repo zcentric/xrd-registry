@@ -1,7 +1,7 @@
 # Guardrail — Troubleshooting
 
 ```bash
-K="kubectl --context kind-xrd-registry"
+K="kubectl --context orbstack"
 $K get guardrails                 # TARGET, VALID, MESSAGE
 $K get guardrail <name> -o yaml   # status.problems
 ```

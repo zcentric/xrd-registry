@@ -52,7 +52,7 @@ For every input, decide one status and write it into `xrds/<name>/reference.yaml
 
 - `supported` → camelCase field under `spec.<cloud>`, with the MR + field it maps
   to (`mrField`). Find MR fields with
-  `kubectl --context kind-xrd-registry explain <kind>.<group> --recursive`
+  `kubectl --context orbstack explain <kind>.<group> --recursive`
   or the provider CRD docs. Prefer the module's type shape.
 - `unsupported` → reason, e.g. `create_*` toggles (XR existence controls creation),
   inputs that duplicate shared fields (`bucket` → `spec.name`, `tags` → `spec.tags`),
@@ -93,12 +93,16 @@ mv xrds/<name>/python/* python/registry/xrds/<name>/ && rmdir xrds/<name>/python
 Replace placeholders everywhere: `__KIND__` (Bucket), `__PLURAL__` (buckets),
 `__NAME__` (bucket). Then fill in:
 
-- `definition.yaml`: `spec.<cloud>` properties from reference.yaml `supported`;
+- `definition.yaml`: `spec.<cloud>` properties from reference.yaml `supported`,
+  generated with `hack/tfschema.py <inputs.json> xrds/<name>/reference.yaml <cloud>`
+  (no schema defaults; CEL rules for cross-field requirements the module enforces);
   remove `deletionPolicy` for data sources.
 - `python/registry/xrds/<name>/<cloud>.py`: `compose(c)` builds each MR from
   `c.cloud_spec` (already has Guardrail defaults/locks applied), names via
   `spec.name`, publishes status. No tags, deletion or guardrail logic here — the
-  base class does that.
+  base class does that. Put the module defaults in `MODULE_DEFAULTS`
+  (`hack/tfschema.py … defaults`) and mirror the module's resource conditions.
+  Reference: `python/registry/xrds/bucket/aws.py`.
 - `examples/minimal.yaml` (only required fields) and `examples/full.yaml`.
 - Tests per AGENTS.md "Required tests per XRD": `tests/xrds/test_<name>_render.py`,
   `tests/e2e/test_<name>.py`.

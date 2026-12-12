@@ -3,7 +3,7 @@
 Commands assume the local cluster; on a real cluster use its context explicitly.
 
 ```bash
-K="kubectl --context kind-xrd-registry"
+K="kubectl --context orbstack"
 $K get __PLURAL__ -n <ns>
 $K describe __NAME__ <xr> -n <ns>        # status.message, conditions, events
 $K get managed -n <ns>                    # composed resources

@@ -1,0 +1,301 @@
+# Every input of each reference module appears exactly once. See AGENTS.md "reference.yaml".
+clouds:
+  aws:
+    module: terraform-aws-modules/s3-bucket/aws
+    version: 5.18.0
+    variables:
+    - name: acceleration_status
+      field: accelerationStatus
+      status: supported
+      mrField: BucketAccelerateConfiguration.spec.forProvider.status
+    - name: access_log_delivery_policy_source_accounts
+      field: accessLogDeliveryPolicySourceAccounts
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: access_log_delivery_policy_source_buckets
+      field: accessLogDeliveryPolicySourceBuckets
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: access_log_delivery_policy_source_organizations
+      field: accessLogDeliveryPolicySourceOrganizations
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: acl
+      field: acl
+      status: supported
+      mrField: BucketACL.spec.forProvider.acl
+    - name: allowed_kms_key_arn
+      field: allowedKmsKeyArn
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: analytics_configuration
+      field: analyticsConfiguration
+      status: supported
+      mrField: BucketAnalyticsConfiguration (one per key)
+    - name: analytics_self_source_destination
+      field: analyticsSelfSourceDestination
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: analytics_source_account_id
+      field: analyticsSourceAccountId
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: analytics_source_bucket_arn
+      field: analyticsSourceBucketArn
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_access_log_delivery_policy
+      field: attachAccessLogDeliveryPolicy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_analytics_destination_policy
+      field: attachAnalyticsDestinationPolicy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_cloudtrail_log_delivery_policy
+      field: attachCloudtrailLogDeliveryPolicy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_deny_incorrect_encryption_headers
+      field: attachDenyIncorrectEncryptionHeaders
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_deny_incorrect_kms_key_sse
+      field: attachDenyIncorrectKmsKeySse
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_deny_insecure_transport_policy
+      field: attachDenyInsecureTransportPolicy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_deny_ssec_encrypted_object_uploads
+      field: attachDenySsecEncryptedObjectUploads
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_deny_unencrypted_object_uploads
+      field: attachDenyUnencryptedObjectUploads
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_elb_log_delivery_policy
+      field: attachElbLogDeliveryPolicy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_inventory_destination_policy
+      field: attachInventoryDestinationPolicy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_lb_log_delivery_policy
+      field: attachLbLogDeliveryPolicy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_policy
+      field: attachPolicy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy
+    - name: attach_public_policy
+      field: attachPublicPolicy
+      status: supported
+      mrField: BucketPublicAccessBlock created only when true
+    - name: attach_require_latest_tls_policy
+      field: attachRequireLatestTlsPolicy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: attach_waf_log_delivery_policy
+      field: attachWafLogDeliveryPolicy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: availability_zone_id
+      field: availabilityZoneId
+      status: supported
+      mrField: DirectoryBucket.spec.forProvider.location[0].name (+ bucket name suffix)
+    - name: block_public_acls
+      field: blockPublicAcls
+      status: supported
+      mrField: BucketPublicAccessBlock.spec.forProvider.blockPublicAcls
+    - name: block_public_policy
+      field: blockPublicPolicy
+      status: supported
+      mrField: BucketPublicAccessBlock.spec.forProvider.blockPublicPolicy
+    - name: bucket
+      status: unsupported
+      reason: 'shared field: spec.name names the bucket'
+    - name: bucket_namespace
+      field: bucketNamespace
+      status: supported
+      mrField: Bucket.spec.forProvider.bucketNamespace
+    - name: bucket_prefix
+      status: unsupported
+      reason: names are deterministic from spec.name (Crossplane must know the name to manage it)
+    - name: control_object_ownership
+      field: controlObjectOwnership
+      status: supported
+      mrField: BucketOwnershipControls created only when true
+    - name: cors_rule
+      field: corsRule
+      status: supported
+      mrField: BucketCorsConfiguration.spec.forProvider.corsRule
+    - name: create_bucket
+      status: unsupported
+      reason: the XR existing is what creates the bucket
+    - name: create_file_system_security_group
+      status: unsupported
+      reason: S3 Files (submodule) has no MR in provider-aws-s3 v2.10.0
+    - name: create_metadata_configuration
+      status: unsupported
+      reason: no S3 metadata configuration MR in provider-aws-s3 v2.10.0
+    - name: data_redundancy
+      field: dataRedundancy
+      status: supported
+      mrField: DirectoryBucket.spec.forProvider.dataRedundancy
+    - name: expected_bucket_owner
+      field: expectedBucketOwner
+      status: supported
+      mrField: expectedBucketOwner on ACL/versioning/SSE/website/lifecycle/CORS/accelerate/request-payment/object-lock MRs
+    - name: file_system_security_group_egress_rules
+      status: unsupported
+      reason: S3 Files (submodule) has no MR in provider-aws-s3 v2.10.0
+    - name: file_system_security_group_ingress_rules
+      status: unsupported
+      reason: S3 Files (submodule) has no MR in provider-aws-s3 v2.10.0
+    - name: file_system_security_group_tags
+      status: unsupported
+      reason: S3 Files (submodule) has no MR in provider-aws-s3 v2.10.0
+    - name: file_system_security_group_vpc_id
+      status: unsupported
+      reason: S3 Files (submodule) has no MR in provider-aws-s3 v2.10.0
+    - name: file_systems
+      status: unsupported
+      reason: S3 Files (submodule) has no MR in provider-aws-s3 v2.10.0
+    - name: force_destroy
+      status: unsupported
+      reason: 'shared field: spec.deletionPolicy Force sets forceDestroy'
+    - name: grant
+      field: grant
+      status: supported
+      mrField: BucketACL.spec.forProvider.accessControlPolicy.grant
+    - name: ignore_public_acls
+      field: ignorePublicAcls
+      status: supported
+      mrField: BucketPublicAccessBlock.spec.forProvider.ignorePublicAcls
+    - name: intelligent_tiering
+      field: intelligentTiering
+      status: supported
+      mrField: BucketIntelligentTieringConfiguration (one per key)
+    - name: inventory_configuration
+      field: inventoryConfiguration
+      status: supported
+      mrField: BucketInventory (one per key)
+    - name: inventory_self_source_destination
+      field: inventorySelfSourceDestination
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: inventory_source_account_id
+      field: inventorySourceAccountId
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: inventory_source_bucket_arn
+      field: inventorySourceBucketArn
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: is_directory_bucket
+      field: isDirectoryBucket
+      status: supported
+      mrField: composes DirectoryBucket instead of Bucket
+    - name: lb_log_delivery_policy_source_organizations
+      field: lbLogDeliveryPolicySourceOrganizations
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy (statement generated as the module does)
+    - name: lifecycle_rule
+      field: lifecycleRule
+      status: supported
+      mrField: BucketLifecycleConfiguration.spec.forProvider.rule
+    - name: location_type
+      field: locationType
+      status: supported
+      mrField: DirectoryBucket.spec.forProvider.location[0].type
+    - name: logging
+      field: logging
+      status: supported
+      mrField: BucketLogging.spec.forProvider
+    - name: metadata_encryption_configuration
+      status: unsupported
+      reason: no S3 metadata configuration MR in provider-aws-s3 v2.10.0
+    - name: metadata_inventory_table_configuration_state
+      status: unsupported
+      reason: no S3 metadata configuration MR in provider-aws-s3 v2.10.0
+    - name: metadata_journal_table_record_expiration
+      status: unsupported
+      reason: no S3 metadata configuration MR in provider-aws-s3 v2.10.0
+    - name: metadata_journal_table_record_expiration_days
+      status: unsupported
+      reason: no S3 metadata configuration MR in provider-aws-s3 v2.10.0
+    - name: metric_configuration
+      field: metricConfiguration
+      status: supported
+      mrField: BucketMetric (one per item)
+    - name: object_lock_configuration
+      field: objectLockConfiguration
+      status: supported
+      mrField: BucketObjectLockConfiguration.spec.forProvider.{rule,token}
+    - name: object_lock_enabled
+      field: objectLockEnabled
+      status: supported
+      mrField: Bucket.spec.forProvider.objectLockEnabled
+    - name: object_ownership
+      field: objectOwnership
+      status: supported
+      mrField: BucketOwnershipControls.spec.forProvider.rule.objectOwnership
+    - name: owner
+      field: owner
+      status: supported
+      mrField: BucketACL.spec.forProvider.accessControlPolicy.owner
+    - name: policy
+      field: policy
+      status: supported
+      mrField: BucketPolicy.spec.forProvider.policy
+    - name: putin_khuylo
+      status: unsupported
+      reason: module-specific toggle, not a bucket setting
+    - name: region
+      field: region
+      status: supported
+      mrField: every MR .spec.forProvider.region
+    - name: replication_configuration
+      field: replicationConfiguration
+      status: supported
+      mrField: BucketReplicationConfiguration.spec.forProvider.{role,rule}
+    - name: request_payer
+      field: requestPayer
+      status: supported
+      mrField: BucketRequestPaymentConfiguration.spec.forProvider.payer
+    - name: restrict_public_buckets
+      field: restrictPublicBuckets
+      status: supported
+      mrField: BucketPublicAccessBlock.spec.forProvider.restrictPublicBuckets
+    - name: server_side_encryption_configuration
+      field: serverSideEncryptionConfiguration
+      status: supported
+      mrField: BucketServerSideEncryptionConfiguration.spec.forProvider.rule
+    - name: skip_destroy_public_access_block
+      field: skipDestroyPublicAccessBlock
+      status: supported
+      mrField: BucketPublicAccessBlock.spec.forProvider.skipDestroy
+    - name: tags
+      status: unsupported
+      reason: 'shared field: spec.tags'
+    - name: transition_default_minimum_object_size
+      field: transitionDefaultMinimumObjectSize
+      status: supported
+      mrField: BucketLifecycleConfiguration.spec.forProvider.transitionDefaultMinimumObjectSize
+    - name: type
+      field: type
+      status: supported
+      mrField: DirectoryBucket.spec.forProvider.type
+    - name: versioning
+      field: versioning
+      status: supported
+      mrField: BucketVersioning.spec.forProvider.{versioningConfiguration,mfa}
+    - name: website
+      field: website
+      status: supported
+      mrField: BucketWebsiteConfiguration.spec.forProvider

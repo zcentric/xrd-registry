@@ -1,6 +1,6 @@
 ---
 name: xrd-test
-description: Run and debug the test layers (unit, render, e2e on kind + aws-emulator) for an XRD in this registry. Use when testing an XRD, when a registry test fails, or when an XR/MR is not Ready on the local kind cluster.
+description: Run and debug the test layers (unit, render, e2e on OrbStack k8s + aws-emulator) for an XRD in this registry. Use when testing an XRD, when a registry test fails, or when an XR/MR is not Ready on the local OrbStack cluster.
 ---
 
 # xrd-test
@@ -8,8 +8,8 @@ description: Run and debug the test layers (unit, render, e2e on kind + aws-emul
 Layers run in order; stop at the first failing layer and fix it before moving on.
 Read the "Testing" section of `AGENTS.md` for what each layer must cover.
 
-**Only ever touch the kind cluster.** Every kubectl call:
-`kubectl --context kind-xrd-registry …` (helm: `--kube-context kind-xrd-registry`).
+**Only ever touch OrbStack's local cluster (context `orbstack`).** Every kubectl call:
+`kubectl --context orbstack …` (helm: `--kube-context orbstack`).
 Never run a bare `kubectl`.
 
 ## 1. Unit — `make test`
@@ -34,13 +34,13 @@ Use `--observed-resources` to simulate a live XR (dependency-lost tests) and
 
 ## 3. e2e — `make e2e XRD=<name>`
 
-Needs `make up install` (kind `xrd-registry` + aws-emulator + Crossplane + providers
+Needs `make up install` (OrbStack k8s, context `orbstack`: aws-emulator + Crossplane + providers
 + chart). After Python changes, `make install` again (it re-syncs the ConfigMaps).
 
 When an XR isn't Ready, walk down:
 
 ```bash
-K="kubectl --context kind-xrd-registry"
+K="kubectl --context orbstack"
 $K get <plural>.platform.zcentric.com -A                 # XR SYNCED/READY
 $K describe <kind> <xr> -n <ns>                          # conditions, events, status.message
 $K get managed -n <ns>                                   # composed MRs

@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: xrd-registry-settings
+data:
+  awsAccountId: {{ .Values.aws.accountId | quote }}
+  awsPartition: {{ .Values.aws.partition | quote }}
+---
+# Compositions read the XR's Namespace (Guardrail namespaceSelector); Crossplane fetches it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: xrd-registry:crossplane-read-namespaces
+  labels:
+    rbac.crossplane.io/aggregate-to-crossplane: "true"
+rules:
+- apiGroups: [""]
+  resources: [namespaces]
+  verbs: [get, list, watch]

@@ -1,0 +1,36 @@
+# Suggested baseline for Bucket. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: bucket-baseline
+spec:
+  target:
+    kind: Bucket
+  locked:
+    aws:
+      # ACLs off: the bucket owner owns every object
+      controlObjectOwnership: true
+      objectOwnership: BucketOwnerEnforced
+      # no public access
+      attachPublicPolicy: true
+      blockPublicAcls: true
+      blockPublicPolicy: true
+      ignorePublicAcls: true
+      restrictPublicBuckets: true
+      # HTTPS only, TLS 1.2+
+      attachDenyInsecureTransportPolicy: true
+      attachRequireLatestTlsPolicy: true
+  defaults:
+    aws:
+      versioning:
+        enabled: "true"
+      serverSideEncryptionConfiguration:
+        rule:
+          applyServerSideEncryptionByDefault:
+            sseAlgorithm: AES256
+  forbidden:
+    aws.acl: [public-read, public-read-write, authenticated-read]
+  deletionPolicy:
+    allowed: [Retain, Delete]
+    default: Retain
+  exceptions: []

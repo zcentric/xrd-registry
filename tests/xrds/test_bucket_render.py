@@ -1,0 +1,167 @@
+"""Render tests for Bucket (aws). Guardrail engine behaviour itself is covered in tests/core."""
+import json
+from pathlib import Path
+
+import yaml
+
+from harness import fatal, run
+
+BUCKET = 'registry.xrds.bucket.Bucket'
+EX = Path('xrds/bucket/examples')
+NS = {'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': 'default'}}
+SETTINGS = {'apiVersion': 'v1', 'kind': 'ConfigMap',
+            'metadata': {'name': 'xrd-registry-settings', 'namespace': 'crossplane-system'},
+            'data': {'awsAccountId': '000000000000', 'awsPartition': 'aws'}}
+CLUSTER = [NS, SETTINGS]
+
+
+def example(name):
+    return yaml.safe_load((EX / f'{name}.yaml').read_text())
+
+
+def xr(aws=None, **spec):
+    x = example('minimal')
+    x['spec'].update(spec)
+    x['spec']['aws'].update(aws or {})
+    return x
+
+
+def observed_bucket(name='example-assets'):
+    return {'bucket': {'apiVersion': 's3.aws.m.upbound.io/v1beta1', 'kind': 'Bucket',
+                       'metadata': {'name': 'assets-abc', 'namespace': 'default'},
+                       'status': {'atProvider': {'id': name, 'arn': f'arn:aws:s3:::{name}',
+                                                 'bucketDomainName': f'{name}.s3.amazonaws.com'}}}}
+
+
+def render(x, cluster=CLUSTER, live=True):
+    return run(x, BUCKET, observed=observed_bucket(x['spec']['name']) if live else None, cluster=cluster)
+
+
+def fp(out, key):
+    return out['resources'][key]['spec']['forProvider']
+
+
+def policy(out):
+    return json.loads(fp(out, 'policy')['policy'])
+
+
+def test_minimal_first_render_only_bucket():
+    out = render(example('minimal'), live=False)
+    assert not fatal(out)
+    assert set(out['resources']) == {'bucket'}  # sub-resources wait for the bucket id
+    b = out['resources']['bucket']
+    assert b['metadata']['annotations']['crossplane.io/external-name'] == 'example-assets'
+    assert fp(out, 'bucket')['forceDestroy'] is False
+    assert fp(out, 'bucket')['tags']['managed-by'] == 'crossplane'
+
+
+def test_minimal_module_defaults_once_bucket_exists():
+    out = render(example('minimal'))
+    assert not fatal(out)
+    assert set(out['resources']) == {'bucket', 'public-access-block'}
+    pab = fp(out, 'public-access-block')
+    assert pab['bucket'] == 'example-assets'
+    assert all(pab[k] for k in ('blockPublicAcls', 'blockPublicPolicy', 'ignorePublicAcls', 'restrictPublicBuckets'))
+    assert out['xr']['status']['arn'] == 'arn:aws:s3:::example-assets'
+
+
+def test_full_example():
+    out = render(example('full'))
+    assert not fatal(out), fatal(out)
+    assert {'versioning', 'sse', 'policy', 'lifecycle', 'cors', 'ownership-controls',
+            'intelligent-tiering-general', 'metric-0'} <= set(out['resources'])
+    assert fp(out, 'versioning')['versioningConfiguration']['status'] == 'Enabled'
+    rules = fp(out, 'lifecycle')['rule']
+    assert rules[0]['filter'] == [{'prefix': 'tmp/'}]
+    assert rules[0]['noncurrentVersionExpiration'] == [{'noncurrentDays': 7}]
+    assert rules[1]['filter'] == [{'and': {'prefix': 'archive/', 'tags': {'tier': 'cold'}}}]
+    assert fp(out, 'intelligent-tiering-general')['tiering'] == [{'accessTier': 'ARCHIVE_ACCESS', 'days': 180}]
+    assert out['resources']['policy']['spec']['managementPolicies'] == ['*']  # deletionPolicy Delete
+
+
+def test_user_policy_merged_with_module_statements():
+    sids = [s.get('Sid') for s in policy(render(example('full')))['Statement']]
+    assert sids == ['denyOutdatedTLS', 'denyInsecureTransport', 'AllowReadFromRole']
+    user = policy(render(example('full')))['Statement'][2]
+    assert user['Resource'] == 'arn:aws:s3:::example-logs/*'
+
+
+def test_baseline_guardrail_locks_reach_mrs():
+    out = render(xr(), cluster=CLUSTER + [example('guardrail-baseline')])
+    assert not fatal(out), fatal(out)
+    assert fp(out, 'ownership-controls')['rule'] == {'objectOwnership': 'BucketOwnerEnforced'}
+    assert [s['Sid'] for s in policy(out)['Statement']] == ['denyOutdatedTLS', 'denyInsecureTransport']
+    assert fp(out, 'versioning')['versioningConfiguration']['status'] == 'Enabled'
+    assert fp(out, 'sse')['rule'][0]['applyServerSideEncryptionByDefault'] == {'sseAlgorithm': 'AES256'}
+    assert 'Delete' not in out['resources']['bucket']['spec']['managementPolicies']
+
+
+def test_baseline_rejects_public_acl_and_unlocking():
+    g = example('guardrail-baseline')
+    assert fatal(render(xr({'acl': 'public-read'}), cluster=CLUSTER + [g]))
+    assert fatal(render(xr({'blockPublicAcls': False}), cluster=CLUSTER + [g]))
+    assert fatal(render(xr(deletionPolicy='Force'), cluster=CLUSTER + [g]))
+
+
+def test_baseline_exception_by_name():
+    g = example('guardrail-baseline')
+    g['spec']['exceptions'] = [{'name': 'site', 'match': {'name': '^company-.*-site$'},
+                                'ignore': ['aws.blockPublicAcls', 'aws.acl'], 'reason': 'SEC-1'}]
+    out = render(xr({'acl': 'public-read', 'blockPublicAcls': False}, name='company-www-site'),
+                 cluster=CLUSTER + [g])
+    assert not fatal(out), fatal(out)
+    assert fp(out, 'public-access-block')['blockPublicAcls'] is False
+    assert fp(out, 'acl')['acl'] == 'public-read'
+    assert out['xr']['status']['guardrails']['exceptions']
+
+
+def test_deletion_policies():
+    retain = render(xr())
+    assert retain['resources']['bucket']['spec']['managementPolicies'] == ['Observe', 'Create', 'Update', 'LateInitialize']
+    assert fp(render(xr(deletionPolicy='Delete')), 'bucket')['forceDestroy'] is False
+    force = render(xr(deletionPolicy='Force'))
+    assert fp(force, 'bucket')['forceDestroy'] is True
+    assert force['resources']['bucket']['spec']['managementPolicies'] == ['*']
+
+
+def test_org_tags_win_and_reserved_rejected():
+    out = render(xr(tags={'team': 'a'}))
+    assert fp(out, 'bucket')['tags']['xr-name'] == 'assets'
+    assert fatal(render(xr(tags={'xr-name': 'other'})))
+
+
+def test_directory_bucket():
+    out = render(xr({'isDirectoryBucket': True, 'availabilityZoneId': 'use1-az4', 'attachPolicy': True,
+                     'policy': '{"Statement":[{"Sid":"x","Effect":"Allow","Principal":"*","Action":"s3express:*","Resource":"_S3_BUCKET_ARN_"}]}',
+                     'attachDenyInsecureTransportPolicy': True}))
+    assert not fatal(out), fatal(out)
+    b = out['resources']['bucket']
+    assert b['kind'] == 'DirectoryBucket'
+    assert b['metadata']['annotations']['crossplane.io/external-name'] == 'example-assets--use1-az4--x-s3'
+    assert 'public-access-block' not in out['resources']
+    st = policy(out)['Statement']
+    assert [s['Sid'] for s in st] == ['x']  # deny-* statements do not apply to directory buckets
+    assert st[0]['Resource'] == 'arn:aws:s3express:us-east-1:000000000000:bucket/example-assets--use1-az4--x-s3'
+
+
+def test_account_needed_but_missing_is_rejected():
+    out = render(xr({'attachWafLogDeliveryPolicy': True}), cluster=[NS])
+    assert fatal(out) and 'aws.accountId' in fatal(out)[0]
+
+
+def test_grants_and_replication_shapes():
+    out = render(xr({
+        'grant': [{'type': 'CanonicalUser', 'permission': 'FULL_CONTROL', 'id': 'abc'}],
+        'owner': {'id': 'abc'},
+        'replicationConfiguration': {'role': 'arn:aws:iam::000000000000:role/r', 'rules': [{
+            'id': 'all', 'status': 'true', 'deleteMarkerReplication': 'false',
+            'filter': {'prefix': 'a/', 'tags': {'x': 'y'}},
+            'destination': {'bucket': 'arn:aws:s3:::dst', 'replicationTime': {'status': 'Enabled', 'minutes': 15},
+                            'metrics': {'minutes': 15}}}]}}))
+    assert not fatal(out), fatal(out)
+    assert fp(out, 'acl')['accessControlPolicy']['grant'][0]['grantee'] == {'type': 'CanonicalUser', 'id': 'abc'}
+    r = fp(out, 'replication')['rule'][0]
+    assert r['status'] == 'Enabled' and r['deleteMarkerReplication'] == {'status': 'Disabled'}
+    assert r['filter'] == {'and': {'prefix': 'a/', 'tags': {'x': 'y'}}}
+    assert r['destination']['replicationTime'] == {'status': 'Enabled', 'time': {'minutes': 15}}
+    assert r['destination']['metrics'] == {'status': 'Disabled', 'eventThreshold': {'minutes': 15}}

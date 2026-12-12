@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Local tooling: kind, crossplane CLI, Python 3.15 venv with function-pythonic v0.7.1.
+# Local tooling: crossplane CLI, helm, Python 3.15 venv with function-pythonic v0.7.1.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PYTHONIC_VERSION=v0.7.1   # must match the Function package in charts/xrd-registry
-for t in kind crossplane helm jq yq; do command -v $t >/dev/null || brew install $t; done
+for t in crossplane helm jq yq; do command -v $t >/dev/null || brew install $t; done
 command -v python3.15 >/dev/null || brew install python@3.15
 [[ -x "$ROOT/.venv/bin/python" ]] || python3.15 -m venv "$ROOT/.venv"
 "$ROOT/.venv/bin/pip" install -q pytest boto3 pyyaml jsonschema grpcio-tools==1.86.0

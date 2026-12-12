@@ -71,3 +71,14 @@ def test_namespace_selector_uses_namespace_labels():
 def test_unsupported_provider():
     out = run(xr(provider='gcp'), ECHO, cluster=[NS])
     assert fatal(out) and 'gcp' in fatal(out)[0]
+
+
+def test_later_reconcile_completes_with_zero_guardrails():
+    # Crossplane sends last reconcile's (empty) Guardrail result up front; compose must still finish.
+    first = run(xr(), ECHO, cluster=[NS])
+    observed = {'bucket': {**first['resources']['bucket'],
+                           'status': {'conditions': [{'type': 'Ready', 'status': 'True', 'reason': 'Available'}]}}}
+    again = run(xr(), ECHO, observed=observed, cluster=[NS], bootstrap=first['requirements'])
+    assert again['passes'] == 1
+    assert 'AllComposed' in [c.get('reason') for c in again['conditions']]
+    assert again['ready']['bucket'] == 'READY_TRUE'

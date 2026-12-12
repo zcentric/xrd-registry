@@ -6,4 +6,4 @@ requires-python = ">=3.15,<3.16"
 [tool.pytest.ini_options]
 pythonpath = ["python"]
 testpaths = ["tests"]
-markers = ["e2e: needs the kind cluster (make up install)"]
+markers = ["e2e: needs OrbStack k8s with the registry installed (make up install)"]

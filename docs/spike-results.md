@@ -36,10 +36,11 @@ Deleting the MRs deleted them in the emulator.
 
 ## Gotchas
 
-- `kind create cluster` switches the user's current kubectl context; `hack/up.sh` now
-  restores it.
+- The spike ran on kind; the registry now uses OrbStack's local Kubernetes (context
+  `orbstack`, shared with other local work). OrbStack k8s runs local Docker images directly,
+  so `aws-emulator:local` needs no load step (`imagePullPolicy: Never`).
 - Tests reach the emulator from the laptop with
-  `kubectl --context kind-xrd-registry -n aws-emulator port-forward svc/aws-emulator <port>:9297`
+  `kubectl --context orbstack -n aws-emulator port-forward svc/aws-emulator <port>:9297`
   and boto3 `verify=False` against `https://127.0.0.1:<port>`.
 - The emulator keeps state in memory; restarting its pod loses all resources.
 

@@ -10,4 +10,5 @@ cross-cloud spec in your Helm chart, platform policy enforced underneath.
 
 | Kind | Clouds | Type | Docs |
 |------|--------|------|------|
-| _none yet — add one with the `new-xrd` skill_ | | | |
+| [Bucket](xrds/bucket/README.md) | aws | resource | README, USAGE, IAM, TROUBLESHOOTING |
+| [Guardrail](xrds/guardrail/README.md) | — | platform policy (cluster-scoped) | README, USAGE, IAM, TROUBLESHOOTING |
