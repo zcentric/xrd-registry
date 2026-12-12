@@ -21,7 +21,8 @@ cross-cloud spec in your Helm chart, platform policy enforced underneath.
 
 Teams can compose registry XRs in their own XRDs; the Guardrails still apply to every Bucket,
 Queue or Cache they create. Example: [examples/upload-events](examples/upload-events/README.md),
-an `UploadBucket` that sends a bucket's object events to a queue.
+an `UploadBucket` that sends a bucket's object events to a queue. To design your own, ask Claude Code
+(the `custom-xrd` skill asks the design questions and follows the rules the example shows).
 
 ## Guardrails
 

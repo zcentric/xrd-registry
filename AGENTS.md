@@ -20,6 +20,7 @@ consumers.
 | New XRD ("make an S3 bucket XRD") | `.claude/skills/new-xrd` |
 | Add a cloud to an existing XRD ("add GCP to Bucket") | `.claude/skills/add-cloud` |
 | Run / debug tests for an XRD | `.claude/skills/xrd-test` |
+| Team XRD composing registry XRDs ("bucket that sends creation events to a queue") | `.claude/skills/custom-xrd` |
 
 ## Bootstrap rule
 
