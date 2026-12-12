@@ -1,0 +1,63 @@
+# The composition creates two registry XRs. Platform Guardrails for Bucket and Queue still apply to them:
+# a locked or forbidden value here is rejected on that XR, and this UploadBucket reports it as not ready.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: uploadbuckets.apps.example.com
+spec:
+  compositeTypeRef:
+    apiVersion: apps.example.com/v1alpha1
+    kind: UploadBucket
+  mode: Pipeline
+  pipeline:
+  - step: compose
+    functionRef:
+      name: function-pythonic
+    input:
+      apiVersion: pythonic.fn.crossplane.io/v1alpha1
+      kind: Composite
+      composite: |
+        from crossplane.pythonic import BaseComposite
+
+        REGISTRY = 'platform.zcentric.com/v1alpha1'
+
+
+        class UploadBucket(BaseComposite):
+            def compose(self):
+                xr = str(self.metadata.name)
+                name, region = str(self.spec.name), str(self.spec.region)
+                bucket_arn = f'arn:aws:s3:::{name}'
+                policy = {'deletionPolicy': str(self.spec.deletionPolicy)} if self.spec.deletionPolicy else {}
+
+                # The queue allows this bucket to send, in its own policy. One writer for the queue policy:
+                # the bucket below must not write one too (createSqsPolicy: false), or they overwrite each other.
+                queue = self.resources.queue('Queue', REGISTRY)
+                queue.metadata.name = xr  # its Secret: queue-<xr>
+                queue.spec = {
+                    'name': f'{name}-events', 'provider': 'aws', 'deadLetterQueue': True, **policy,
+                    'aws': {'region': region, 'createQueuePolicy': True, 'queuePolicyStatements': {'bucket': {
+                        'sid': 'AllowBucketEvents', 'actions': ['sqs:SendMessage'],
+                        'principals': [{'type': 'Service', 'identifiers': ['s3.amazonaws.com']}],
+                        'condition': [{'test': 'ArnEquals', 'variable': 'aws:SourceArn', 'values': [bucket_arn]}]}}}}
+
+                bucket = self.resources.bucket('Bucket', REGISTRY)
+                bucket.metadata.name = xr  # its Secret: bucket-<xr>
+                aws = {'region': region}
+                arn, url = queue.observed.status.aws.queueArn, queue.observed.status.aws.queueUrl
+                # S3 checks it may deliver when the notification is written: add it once the Queue (and its
+                # policy) is Ready. Once added it stays, even if the Queue is briefly not ready.
+                live = bool(bucket.observed.spec.aws.notification)
+                if arn and url and (queue.conditions.Ready.status or live):
+                    target = {'queueArn': str(arn), 'queueId': str(url),
+                              'events': [str(e) for e in self.spec.events] or ['s3:ObjectCreated:*']}
+                    for f in ('filterPrefix', 'filterSuffix'):
+                        if getattr(self.spec, f):
+                            target[f] = str(getattr(self.spec, f))
+                    aws['notification'] = {'createSqsPolicy': False, 'sqsNotifications': {'uploads': target}}
+                bucket.spec = {'name': name, 'provider': 'aws', **policy, 'aws': aws}
+
+                self.status.bucket = name
+                if arn:
+                    self.status.queueArn = str(arn)
+                    self.status.queueUrl = str(url)
+                self.status.message = 'Sending events' if 'notification' in aws else 'Waiting for the queue'

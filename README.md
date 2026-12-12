@@ -17,6 +17,12 @@ cross-cloud spec in your Helm chart, platform policy enforced underneath.
 | [KeyLookup](xrds/keylookup/README.md) | aws, gcp | data source | README, USAGE, IAM, TROUBLESHOOTING |
 | [Guardrail](xrds/guardrail/README.md) | — | platform policy (cluster-scoped) | README, USAGE, IAM, TROUBLESHOOTING |
 
+## Building on the registry
+
+Teams can compose registry XRs in their own XRDs; the Guardrails still apply to every Bucket,
+Queue or Cache they create. Example: [examples/upload-events](examples/upload-events/README.md),
+an `UploadBucket` that sends a bucket's object events to a queue.
+
 ## Guardrails
 
 Platform policy is data, not code: the platform team deploys cluster-scoped

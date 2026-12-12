@@ -1,0 +1,10 @@
+apiVersion: apps.example.com/v1alpha1
+kind: UploadBucket
+metadata:
+  name: invoices
+  namespace: my-team
+spec:
+  name: my-team-invoices
+  region: us-east-1
+  events: ["s3:ObjectCreated:*", "s3:ObjectRemoved:*"]
+  filterPrefix: incoming/

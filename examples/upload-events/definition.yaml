@@ -1,0 +1,52 @@
+# A team's own XRD, built on the registry: a bucket whose object events land in a queue.
+# Lives outside the registry (your own repo/chart); it composes the registry's Bucket and Queue XRs.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: uploadbuckets.apps.example.com
+spec:
+  group: apps.example.com
+  scope: Namespaced
+  names:
+    kind: UploadBucket
+    plural: uploadbuckets
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - { name: BUCKET, type: string, jsonPath: .status.bucket }
+    - { name: QUEUE, type: string, jsonPath: .status.queueUrl }
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required: [name, region]
+            properties:
+              name:
+                type: string
+                description: Bucket name; the queue is <name>-events.
+                pattern: '^[a-z0-9]([a-z0-9-]{1,53}[a-z0-9])$'
+                x-kubernetes-validations:
+                - { rule: "self == oldSelf", message: "name is immutable" }
+              region:
+                type: string
+              events:
+                type: array
+                description: S3 event types to send. Default ["s3:ObjectCreated:*"].
+                items: { type: string }
+              filterPrefix: { type: string }
+              filterSuffix: { type: string }
+              deletionPolicy:
+                type: string
+                description: Passed to both registry XRs; unset = the platform Guardrail's default.
+                enum: [Delete, Retain, Force]
+          status:
+            type: object
+            properties:
+              bucket: { type: string }
+              queueUrl: { type: string }
+              queueArn: { type: string }
+              message: { type: string }
