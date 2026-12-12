@@ -17,6 +17,8 @@ read-only to Crossplane.
 | `CreateOnlyTagged` | `CreateBucket` and tag-on-create | the request must carry `managed-by=crossplane` |
 | `EnableAbac` | `PutBucketAbac` | — (see below) |
 | `ManageOnlyTagged` | every setting, tag updates, delete, and the object listing/deletes `Force` needs | the bucket's `managed-by=crossplane` tag |
+| `NotificationTargetsRead` | read the targets' policies (`sqs:GetQueueAttributes`, `sns:GetTopicAttributes`, `lambda:GetPolicy`) | — (reads only) |
+| `NotificationTargetPoliciesOnlyTagged` | write the delivery policy on a notification target (`sqs:SetQueueAttributes`, `sns:SetTopicAttributes`, `lambda:AddPermission` / `RemovePermission`) | the target's `managed-by=crossplane` tag: a queue, topic or function Crossplane doesn't manage is denied (set `createSqsPolicy` / `createSnsPolicy` / `createLambdaPermission: false` and grant delivery in its own policy) |
 | `PassReplicationRole` | `iam:PassRole` to S3 for `replicationConfiguration.role` | `iam:PassedToService` |
 | `KeepManagedByTag`, `NoOtherManagedByValue`, `NoClaimingOthers` (Deny) | — | `managed-by` can't be removed or changed to another value, and buckets tagged `managed-by=<something else>` can't be retagged |
 

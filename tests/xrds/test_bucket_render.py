@@ -232,3 +232,69 @@ def test_encryption_key_locked_by_guardrail_replaces_default_aes256():
 def test_encryption_key_in_another_region_rejected():
     msg = fatal(render(xr({'region': 'us-west-2'}, encryptionKey={'aws': KEY})))
     assert 'InvalidSpec' not in msg[0] and 'the key is in us-east-1, this resource in us-west-2' in msg[0], msg
+
+
+QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:uploads'
+TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:uploads'
+FN_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:thumbs'
+NOTIFY = {'notification': {
+    'sqsNotifications': {'uploads': {'queueArn': QUEUE_ARN, 'events': ['s3:ObjectCreated:*'], 'filterSuffix': '.json'}},
+    'snsNotifications': {'topic': {'id': 'to-topic', 'topicArn': TOPIC_ARN, 'events': ['s3:ObjectRemoved:*']}},
+    'lambdaNotifications': {'thumbs': {'functionArn': FN_ARN, 'events': ['s3:ObjectCreated:Put'], 'filterPrefix': 'img/'}}}}
+
+
+def with_targets(out, x):
+    """Observed state once the targets' policies exist (the bucket is live)."""
+    obs = observed_bucket(x['spec']['name'])
+    for k, v in out['resources'].items():
+        if k.startswith('notification-'):
+            obs[k] = {**v, 'status': {'atProvider': {'id': f'{k}-id'}}}
+    return obs
+
+
+def test_notifications_wait_for_target_policies_then_configure():
+    x = xr(NOTIFY)
+    first = render(x)
+    assert not fatal(first), fatal(first)
+    assert 'notification' not in first['resources']  # S3 validates delivery permission: policies go first
+    q = fp(first, 'notification-sqs-uploads')
+    assert q['queueUrl'] == 'https://sqs.us-east-1.amazonaws.com/000000000000/uploads'
+    assert json.loads(q['policy'])['Statement'] == [{
+        'Sid': 'AllowSQSS3BucketNotification', 'Effect': 'Allow', 'Principal': {'Service': 's3.amazonaws.com'},
+        'Action': 'sqs:SendMessage', 'Resource': QUEUE_ARN,
+        'Condition': {'ArnEquals': {'aws:SourceArn': 'arn:aws:s3:::example-assets'}}}]
+    assert fp(first, 'notification-sns-topic')['arn'] == TOPIC_ARN
+    lam = fp(first, 'notification-lambda-thumbs')
+    assert lam['functionName'] == FN_ARN and lam['principal'] == 's3.amazonaws.com'
+    assert lam['sourceArn'] == 'arn:aws:s3:::example-assets'
+    out = run(x, BUCKET, observed=with_targets(first, x), cluster=CLUSTER)
+    n = fp(out, 'notification')
+    assert n['queue'] == [{'id': 'uploads', 'queueArn': QUEUE_ARN, 'events': ['s3:ObjectCreated:*'], 'filterSuffix': '.json'}]
+    assert n['topic'] == [{'id': 'to-topic', 'topicArn': TOPIC_ARN, 'events': ['s3:ObjectRemoved:*']}]
+    assert n['lambdaFunction'] == [{'id': 'thumbs', 'lambdaFunctionArn': FN_ARN, 'events': ['s3:ObjectCreated:Put'],
+                                    'filterPrefix': 'img/'}]
+    assert n['bucket'] == 'example-assets' and 'expectedBucketOwner' not in n
+
+
+def test_notifications_without_target_policies():
+    x = xr({'notification': {'createSqsPolicy': False, 'eventbridge': True,
+                             'sqsNotifications': {'q': {'queueArn': QUEUE_ARN, 'events': ['s3:ObjectCreated:*']}}}})
+    out = render(x)
+    assert not [k for k in out['resources'] if k.startswith('notification-')]
+    assert fp(out, 'notification')['eventbridge'] is True and fp(out, 'notification')['queue'][0]['queueArn'] == QUEUE_ARN
+
+
+def test_live_notification_kept_while_a_new_target_policy_is_created():
+    x = xr({'notification': {'eventbridge': True}})
+    obs = {**observed_bucket('example-assets'), 'notification': {'apiVersion': 's3.aws.m.upbound.io/v1beta1',
+           'kind': 'BucketNotification', 'metadata': {'name': 'n'}, 'status': {'atProvider': {'id': 'example-assets'}}}}
+    x['spec']['aws']['notification']['sqsNotifications'] = {'q': {'queueArn': QUEUE_ARN, 'events': ['s3:ObjectCreated:*']}}
+    out = run(x, BUCKET, observed=obs, cluster=CLUSTER)
+    assert 'notification' in out['resources'] and 'notification-sqs-q' in out['resources']
+
+
+def test_notification_rejects_bad_queue_arn_and_directory_buckets():
+    assert 'not an SQS queue ARN' in fatal(render(xr({'notification': {'sqsNotifications': {
+        'q': {'queueArn': 'arn:aws:sns:us-east-1:1:x', 'events': ['s3:ObjectCreated:*']}}}})))[0]
+    assert 'directory buckets' in fatal(render(xr({'isDirectoryBucket': True, 'availabilityZoneId': 'use1-az4',
+                                                   'notification': {'eventbridge': True}})))[0]

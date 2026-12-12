@@ -299,3 +299,55 @@ clouds:
       field: website
       status: supported
       mrField: BucketWebsiteConfiguration.spec.forProvider
+    # modules/notification (event notifications): fields under aws.notification
+    - submodule: notification
+      name: bucket
+      status: unsupported
+      reason: this bucket (spec.name)
+    - submodule: notification
+      name: bucket_arn
+      status: unsupported
+      reason: this bucket's ARN
+    - submodule: notification
+      name: create
+      status: unsupported
+      reason: created when any notification or eventbridge is set
+    - submodule: notification
+      name: create_lambda_permission
+      field: notification.createLambdaPermission
+      status: supported
+      mrField: Permission (lambda.aws.m.upbound.io)
+    - submodule: notification
+      name: create_sns_policy
+      field: notification.createSnsPolicy
+      status: supported
+      mrField: TopicPolicy (sns.aws.m.upbound.io)
+    - submodule: notification
+      name: create_sqs_policy
+      field: notification.createSqsPolicy
+      status: supported
+      mrField: QueuePolicy (sqs.aws.m.upbound.io)
+    - submodule: notification
+      name: eventbridge
+      field: notification.eventbridge
+      status: supported
+      mrField: BucketNotification.spec.forProvider.eventbridge
+    - submodule: notification
+      name: lambda_notifications
+      field: notification.lambdaNotifications
+      status: supported
+      mrField: BucketNotification.spec.forProvider.lambdaFunction
+    - submodule: notification
+      name: region
+      status: unsupported
+      reason: the bucket's region (aws.region)
+    - submodule: notification
+      name: sns_notifications
+      field: notification.snsNotifications
+      status: supported
+      mrField: BucketNotification.spec.forProvider.topic
+    - submodule: notification
+      name: sqs_notifications
+      field: notification.sqsNotifications
+      status: supported
+      mrField: BucketNotification.spec.forProvider.queue

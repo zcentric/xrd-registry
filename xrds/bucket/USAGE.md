@@ -71,6 +71,7 @@ generate into one bucket policy; duplicate `Sid`s are rejected.
 | `locationType` | string |  | DirectoryBucket.spec.forProvider.location[0].type | `location_type` |
 | `logging` | object |  | BucketLogging.spec.forProvider | `logging` |
 | `metricConfiguration` | []object |  | BucketMetric (one per item) | `metric_configuration` |
+| `notification` | object |  | BucketNotification + the targets' QueuePolicy / TopicPolicy / Permission (see [Event notifications](#event-notifications)) | `modules/notification` inputs |
 | `objectLockConfiguration` | object |  | BucketObjectLockConfiguration.spec.forProvider.{rule,token} | `object_lock_configuration` |
 | `objectLockEnabled` | boolean | `false` | Bucket.spec.forProvider.objectLockEnabled | `object_lock_enabled` |
 | `objectOwnership` | string | `BucketOwnerEnforced` | BucketOwnershipControls.spec.forProvider.rule.objectOwnership | `object_ownership` |
@@ -106,6 +107,8 @@ Module inputs not in the schema:
 | `metadata_inventory_table_configuration_state` | no S3 metadata configuration MR in provider-aws-s3 v2.10.0 |
 | `metadata_journal_table_record_expiration` | no S3 metadata configuration MR in provider-aws-s3 v2.10.0 |
 | `metadata_journal_table_record_expiration_days` | no S3 metadata configuration MR in provider-aws-s3 v2.10.0 |
+| `notification`: `bucket`, `bucket_arn`, `region` | this bucket, its ARN and `aws.region` |
+| `notification`: `create` | the notification exists when any target or `eventbridge` is set |
 | `putin_khuylo` | module-specific toggle, not a bucket setting |
 | `tags` | shared field: spec.tags |
 
@@ -113,6 +116,70 @@ Inputs that need the account id (`attachWafLogDeliveryPolicy`, self-destination
 inventory/analytics, `_AWS_ACCOUNT_ID_`, directory buckets, analytics export without
 `destinationAccountId`) read it from the chart value `aws.accountId`; if it is empty the
 XR reports `InvalidSpec` naming the field.
+
+### Lifecycle
+
+`lifecycleRule` takes the module's `lifecycle_rule` list as-is (camelCased): `id`, `enabled` or `status`,
+`filter` (`prefix`, `objectSizeGreaterThan`/`LessThan`, `tags`), `expiration`, `transition`,
+`noncurrentVersionExpiration`, `noncurrentVersionTransition`, `abortIncompleteMultipartUploadDays`.
+The filter shapes follow the module: no filter → an empty filter, one condition → flat, several → `and`.
+See the full example below.
+
+### Event notifications
+
+`aws.notification` holds the inputs of the module's `notification` submodule. Object events
+(`s3:ObjectCreated:*`, `s3:ObjectRemoved:*`, …) go to SQS queues, SNS topics or Lambda functions,
+optionally filtered by key prefix/suffix; `eventbridge: true` sends every event to EventBridge.
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `sqsNotifications.<key>` | | `{queueArn, events, filterPrefix?, filterSuffix?, id?, queueId?}`. `id` defaults to the key. `queueId` is the queue URL; without it the URL is built from the ARN (`https://sqs.<region>.amazonaws.com/<account>/<name>`) |
+| `snsNotifications.<key>` | | `{topicArn, events, filterPrefix?, filterSuffix?, id?}` |
+| `lambdaNotifications.<key>` | | `{functionArn, events, filterPrefix?, filterSuffix?, id?, functionName?, qualifier?, sourceAccount?}` |
+| `eventbridge` | | `true`: every event to the account's default EventBridge bus |
+| `createSqsPolicy` | `true` | per queue, a `QueuePolicy` letting `s3.amazonaws.com` `sqs:SendMessage` with `aws:SourceArn` = this bucket |
+| `createSnsPolicy` | `true` | per topic, a `TopicPolicy` letting this bucket `sns:Publish` |
+| `createLambdaPermission` | `true` | per function, a Lambda `Permission` letting this bucket invoke it (`functionName`, else the ARN) |
+
+S3 checks it may deliver when the configuration is written, so the targets' policies are created
+first and the `BucketNotification` follows once they exist.
+
+**A `QueuePolicy` / `TopicPolicy` replaces the target's whole policy**, as in the module. If the
+queue already has a policy (a registry Queue with `aws.createQueuePolicy`, or several buckets
+sending to one queue), set `createSqsPolicy: false` here and allow every bucket in the queue's own
+policy instead, or the policies overwrite each other. The provider may change only targets tagged
+`managed-by=crossplane` (see IAM.md); for anything else, use `false` and grant delivery yourself.
+
+Sending a bucket's uploads to a registry Queue in the same namespace, e.g. from your own XRD's
+composition (both XRs keep their Guardrails):
+
+```yaml
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Queue
+metadata: { name: uploads, namespace: my-team }
+spec:
+  name: my-team-uploads
+  provider: aws
+  aws: { region: us-east-1 }
+---
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Bucket
+metadata: { name: uploads, namespace: my-team }
+spec:
+  name: my-team-uploads
+  provider: aws
+  aws:
+    region: us-east-1
+    notification:
+      sqsNotifications:
+        uploads:
+          queueArn: arn:aws:sqs:us-east-1:111122223333:my-team-uploads   # the Queue's status.aws.queueArn
+          queueId: https://sqs.us-east-1.amazonaws.com/111122223333/my-team-uploads   # status.aws.queueUrl
+          events: ["s3:ObjectCreated:*"]
+          filterSuffix: .json
+```
+
+Not on directory buckets (rejected).
 
 ## Examples
 

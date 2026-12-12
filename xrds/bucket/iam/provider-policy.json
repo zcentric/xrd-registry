@@ -93,6 +93,36 @@
       }
     },
     {
+      "Sid": "NotificationTargetsRead",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:GetQueueAttributes",
+        "sns:GetTopicAttributes",
+        "lambda:GetPolicy"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "NotificationTargetPoliciesOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:SetQueueAttributes",
+        "sns:SetTopicAttributes",
+        "lambda:AddPermission",
+        "lambda:RemovePermission"
+      ],
+      "Resource": [
+        "arn:aws:sqs:*:*:*",
+        "arn:aws:sns:*:*:*",
+        "arn:aws:lambda:*:*:function:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
       "Sid": "PassReplicationRole",
       "Effect": "Allow",
       "Action": "iam:PassRole",

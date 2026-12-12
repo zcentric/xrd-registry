@@ -20,13 +20,14 @@ spec:
 
 ## What gets created
 
-Modelled on `terraform-aws-modules/s3-bucket/aws@5.18.0` (see [reference.yaml](reference.yaml)):
-61 module inputs are fields under `spec.aws`, 17 are not (each with its reason in USAGE.md).
+Modelled on `terraform-aws-modules/s3-bucket/aws@5.18.0`, root module and `notification` submodule
+(see [reference.yaml](reference.yaml)): 68 module inputs are fields under `spec.aws` (the submodule's under
+`spec.aws.notification`), 21 are not (each with its reason in USAGE.md).
 Each MR below is created only when the fields that drive it are set, exactly as the module does.
 
 | Cloud | Resources (`s3.aws.m.upbound.io/v1beta1`) |
 |-------|-----------|
-| aws | `Bucket` (or `DirectoryBucket`), `BucketAbac` (general-purpose buckets: tag-based provider IAM, see IAM.md), `BucketPublicAccessBlock` (on by default), `BucketPolicy` (module statements + your `policy`), `BucketOwnershipControls`, `BucketACL`, `BucketVersioning`, `BucketServerSideEncryptionConfiguration`, `BucketLifecycleConfiguration`, `BucketReplicationConfiguration`, `BucketLogging`, `BucketWebsiteConfiguration`, `BucketCorsConfiguration`, `BucketAccelerateConfiguration`, `BucketRequestPaymentConfiguration`, `BucketObjectLockConfiguration`, `BucketIntelligentTieringConfiguration` (one per key), `BucketMetric` (one per item), `BucketInventory` (one per key), `BucketAnalyticsConfiguration` (one per key) |
+| aws | `Bucket` (or `DirectoryBucket`), `BucketAbac` (general-purpose buckets: tag-based provider IAM, see IAM.md), `BucketPublicAccessBlock` (on by default), `BucketPolicy` (module statements + your `policy`), `BucketOwnershipControls`, `BucketACL`, `BucketVersioning`, `BucketServerSideEncryptionConfiguration`, `BucketLifecycleConfiguration`, `BucketReplicationConfiguration`, `BucketLogging`, `BucketWebsiteConfiguration`, `BucketCorsConfiguration`, `BucketAccelerateConfiguration`, `BucketRequestPaymentConfiguration`, `BucketObjectLockConfiguration`, `BucketIntelligentTieringConfiguration` (one per key), `BucketMetric` (one per item), `BucketInventory` (one per key), `BucketAnalyticsConfiguration` (one per key), `BucketNotification` with the targets' `QueuePolicy` (sqs) / `TopicPolicy` (sns) / `Permission` (lambda) (`aws.notification`, the module's notification submodule) |
 
 The bucket is created first, then `BucketAbac`; every other resource waits until ABAC is on.
 

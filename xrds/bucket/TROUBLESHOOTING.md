@@ -31,6 +31,11 @@ No `bucket-<metadata.name>` Secret: it is written once the bucket exists. Check 
 | `InvalidSpec: aws.grant needs aws.owner.id` | grants without the owner canonical id | set `aws.owner.id` |
 | `Unready resources: bucket` for long | provider can't create the bucket (name taken globally, bad region) | `describe` the `Bucket` MR |
 | sub-resources missing, `ResourcesComposed=False … unknowns` | normal for a few seconds: they wait for the bucket's id | wait; if it persists, the bucket MR isn't creating |
+| `InvalidSpec: aws.notification.sqsNotifications: '…' is not an SQS queue ARN` | `queueArn` isn't `arn:aws:sqs:<region>:<account>:<name>` | use the queue's ARN (a registry Queue: `status.aws.queueArn`) |
+| `InvalidSpec: aws.notification: directory buckets have no event notifications` | notifications on a directory bucket | remove `aws.notification` |
+| no `notification` MR yet | it waits until every target policy (`notification-sqs-*`, `-sns-*`, `-lambda-*`) exists | `describe` those MRs; `AccessDenied` there = the target isn't tagged `managed-by=crossplane` (see IAM.md) |
+| `BucketNotification` MR: `Unable to validate the following destination configurations` | S3 can't deliver to a target: its policy doesn't allow this bucket (`create*Policy: false` and the grant is missing, or another policy overwrote it) | allow `s3.amazonaws.com` with `aws:SourceArn` = the bucket in the target's policy |
+| events stop arriving after another bucket or the Queue changed its policy | a `QueuePolicy`/`TopicPolicy` replaces the whole policy: two writers overwrite each other | one writer: `createSqsPolicy: false` on the buckets, every bucket allowed in the queue's own policy |
 | delete hangs, `BucketNotEmpty` on the MR | `deletionPolicy: Delete` on a bucket with objects | empty it, or switch to `Force` (if a Guardrail allows) |
 | `AccessDenied` on a bucket MR (`describe` it) | the provider role lacks `iam/provider-policy.json`, or the bucket is missing the `managed-by=crossplane` tag or ABAC (sub-resources fail until `BucketAbac` is Ready; buckets created before ABAC was added get it on the next reconcile) | apply the policy; `aws s3api get-bucket-abac --bucket <name>`; check the tags |
 

@@ -3,6 +3,8 @@
 c.cloud_spec already has Guardrail defaults/locks applied. managementPolicies and
 providerConfigRef are applied by RegistryComposite afterwards.
 """
+import json
+
 from registry.core.base import plain
 
 from . import policy
@@ -23,6 +25,8 @@ MODULE_DEFAULTS = {
     'objectLockEnabled': False, 'objectOwnership': 'BucketOwnerEnforced', 'restrictPublicBuckets': True,
     'skipDestroyPublicAccessBlock': True, 'type': 'Directory',
 }
+# modules/notification defaults, under aws.notification.
+NOTIFICATION_DEFAULTS = {'createLambdaPermission': True, 'createSnsPolicy': True, 'createSqsPolicy': True}
 
 
 def _clean(d):
@@ -135,6 +139,63 @@ def _replication_rule(r):
     if f is not None:
         rule['filter'] = f
     return _clean(rule)
+
+
+def _queue_url(queue_arn):
+    """The module's queue_id fallback: the SQS URL built from the queue ARN."""
+    parts = queue_arn.split(':')
+    if len(parts) != 6 or parts[2] != 'sqs':
+        raise ValueError(f'aws.notification.sqsNotifications: {queue_arn!r} is not an SQS queue ARN')
+    return f'https://sqs.{parts[3]}.amazonaws.com/{parts[4]}/{parts[5]}'
+
+
+def _allow_bucket(sid, action, target, bucket_arn):
+    return json.dumps({'Version': '2012-10-17', 'Statement': [policy._stmt(
+        sid, 'Allow', action, target, {'Service': 's3.amazonaws.com'}, [('ArnEquals', 'aws:SourceArn', [bucket_arn])])]},
+        separators=(',', ':'))
+
+
+def _notifications(c, s, mr, region, bucket_arn, directory):
+    """modules/notification: the BucketNotification and, per target, the policy that lets this bucket deliver."""
+    n = {**NOTIFICATION_DEFAULTS, **{k: v for k, v in (s.get('notification') or {}).items() if v is not None}}
+    sqs, sns, lam = (n.get(k) or {} for k in ('sqsNotifications', 'snsNotifications', 'lambdaNotifications'))
+    if not (sqs or sns or lam or n.get('eventbridge') is not None):
+        return
+    if directory:
+        raise ValueError('aws.notification: directory buckets have no event notifications')
+    targets = []  # S3 checks it may deliver when the configuration is written: targets' policies go first
+    for key, v in sqs.items() if n['createSqsPolicy'] else ():
+        r = c.resources[f'notification-sqs-{key}']('QueuePolicy', 'sqs.aws.m.upbound.io/v1beta1')
+        r.spec.forProvider = {'region': region, 'queueUrl': v.get('queueId') or _queue_url(v['queueArn']),
+                              'policy': _allow_bucket('AllowSQSS3BucketNotification', 'sqs:SendMessage', v['queueArn'], bucket_arn)}
+        targets.append(r)
+    for key, v in sns.items() if n['createSnsPolicy'] else ():
+        r = c.resources[f'notification-sns-{key}']('TopicPolicy', 'sns.aws.m.upbound.io/v1beta1')
+        r.spec.forProvider = {'region': region, 'arn': v['topicArn'],
+                              'policy': _allow_bucket('AllowSNSS3BucketNotification', 'sns:Publish', v['topicArn'], bucket_arn)}
+        targets.append(r)
+    for key, v in lam.items() if n['createLambdaPermission'] else ():
+        r = c.resources[f'notification-lambda-{key}']('Permission', 'lambda.aws.m.upbound.io/v1beta1')
+        # module passes function_name, which may be null (then TF fails); Lambda takes the ARN as a name too
+        r.spec.forProvider = _clean({
+            'region': region, 'statementIdPrefix': 'AllowLambdaS3BucketNotification-', 'action': 'lambda:InvokeFunction',
+            'functionName': v.get('functionName') or v['functionArn'], 'qualifier': v.get('qualifier'),
+            'principal': 's3.amazonaws.com', 'sourceArn': bucket_arn, 'sourceAccount': v.get('sourceAccount')})
+        targets.append(r)
+
+    live = 'notification' in c.request.observed.resources
+    if not live and not all(plain(t.observed.status.atProvider.id) for t in targets):
+        return  # first write waits for the targets' policies; a live configuration is never dropped
+
+    def entries(m, arn_key, arn_field):
+        return [_clean({'id': v.get('id') or key, arn_field: v[arn_key], 'events': v['events'],
+                        'filterPrefix': v.get('filterPrefix'), 'filterSuffix': v.get('filterSuffix')})
+                for key, v in m.items()]
+    mr('notification', 'BucketNotification', {
+        'eventbridge': n.get('eventbridge'),
+        'queue': entries(sqs, 'queueArn', 'queueArn') or None,
+        'topic': entries(sns, 'topicArn', 'topicArn') or None,
+        'lambdaFunction': entries(lam, 'functionArn', 'lambdaFunctionArn') or None}, owner_field=False)
 
 
 def compose(c):
@@ -325,6 +386,8 @@ def compose(c):
     if policy.wanted(s):
         mr('policy', 'BucketPolicy', {'policy': policy.build(s, arn, bucket_name, account, partition, region, directory)},
            owner_field=False)
+
+    _notifications(c, s, mr, region, arn, directory)
 
     obs = b.observed.status.atProvider
     for field in ('arn', 'bucketDomainName', 'bucketRegionalDomainName'):

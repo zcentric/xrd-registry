@@ -107,3 +107,31 @@ def _policy(s3, name):
         return json.loads(s3.get_bucket_policy(Bucket=name)['Policy'])
     except ClientError:
         return None
+
+
+def test_object_created_event_reaches_a_registry_queue(namespace, s3, aws):
+    """Composing on the registry: a Queue XR, and a Bucket that sends object events to it."""
+    sqs = aws('sqs')
+    q = yaml.safe_load(Path('xrds/queue/examples/minimal.yaml').read_text())
+    q['metadata'] = {'name': 'uploads', 'namespace': namespace}
+    q['spec'].update({'name': f'{namespace}-uploads', 'deletionPolicy': 'Delete'})
+    apply(q)
+    queue = wait_for(lambda: condition(x := get('queue.platform.zcentric.com', 'uploads', namespace), 'Ready').get('status') == 'True'
+                     and x, what='Queue Ready')
+    arn, url = queue['status']['aws']['queueArn'], queue['status']['aws']['queueUrl']
+    name = f'{namespace}-ev'
+    apply(bucket(namespace, name, deletionPolicy='Force', aws={'region': 'us-east-1', 'notification': {
+        'sqsNotifications': {'uploads': {'queueArn': arn, 'queueId': url, 'events': ['s3:ObjectCreated:*'],
+                                         'filterSuffix': '.json'}}}}))
+    ready(namespace)
+    conf = wait_for(lambda: s3.get_bucket_notification_configuration(Bucket=name).get('QueueConfigurations'),
+                    what='notification configuration')
+    assert conf[0]['QueueArn'] == arn and conf[0]['Id'] == 'uploads'
+    s3.put_object(Bucket=name, Key='skip.txt', Body=b'x')
+    s3.put_object(Bucket=name, Key='a.json', Body=b'{}')
+
+    def created():
+        msgs = sqs.receive_message(QueueUrl=url, WaitTimeSeconds=2, MaxNumberOfMessages=10).get('Messages', [])
+        return [r for m in msgs for r in json.loads(m['Body']).get('Records', [])]
+    records = wait_for(created, timeout=60, what='ObjectCreated event')
+    assert [(r['eventName'], r['s3']['object']['key']) for r in records] == [('ObjectCreated:Put', 'a.json')]

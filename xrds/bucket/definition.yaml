@@ -496,6 +496,95 @@ spec:
                       required:
                       - name
                     description: 'Metric configurations for the bucket (TF: metric_configuration)'
+                  notification:
+                    type: object
+                    properties:
+                      createLambdaPermission:
+                        type: boolean
+                        description: 'Whether to create Lambda permissions or not? Module default: true. (TF: create_lambda_permission)'
+                      createSnsPolicy:
+                        type: boolean
+                        description: 'Whether to create a policy for SNS permissions or not? Module default: true. (TF: create_sns_policy)'
+                      createSqsPolicy:
+                        type: boolean
+                        description: 'Whether to create a policy for SQS permissions or not? Module default: true. (TF: create_sqs_policy)'
+                      eventbridge:
+                        type: boolean
+                        description: 'Whether to enable Amazon EventBridge notifications (TF: eventbridge)'
+                      lambdaNotifications:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            events:
+                              type: array
+                              items:
+                                type: string
+                            filterPrefix:
+                              type: string
+                            filterSuffix:
+                              type: string
+                            functionArn:
+                              type: string
+                            functionName:
+                              type: string
+                            qualifier:
+                              type: string
+                            sourceAccount:
+                              type: string
+                          required:
+                          - events
+                          - functionArn
+                        description: 'Map of S3 bucket notifications to Lambda function (TF: lambda_notifications)'
+                      snsNotifications:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            events:
+                              type: array
+                              items:
+                                type: string
+                            filterPrefix:
+                              type: string
+                            filterSuffix:
+                              type: string
+                            topicArn:
+                              type: string
+                          required:
+                          - events
+                          - topicArn
+                        description: 'Map of S3 bucket notifications to SNS topic (TF: sns_notifications)'
+                      sqsNotifications:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            events:
+                              type: array
+                              items:
+                                type: string
+                            filterPrefix:
+                              type: string
+                            filterSuffix:
+                              type: string
+                            queueArn:
+                              type: string
+                            queueId:
+                              type: string
+                          required:
+                          - events
+                          - queueArn
+                        description: 'Map of S3 bucket notifications to SQS queue (TF: sqs_notifications)'
+                    description: 'Event notifications (the module''s notification submodule): object events to SQS queues, SNS topics or Lambda functions,
+                      and/or every event to EventBridge. Each target gets a policy allowing this bucket only (createSqsPolicy / createSnsPolicy / createLambdaPermission,
+                      module default true); a queue or topic policy written that way replaces the target''s whole policy. Not on directory buckets.'
                   objectLockConfiguration:
                     type: object
                     properties:
