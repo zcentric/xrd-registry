@@ -1,0 +1,81 @@
+# Every input of each reference module appears exactly once. See AGENTS.md "reference.yaml".
+# Both modules are zone-centric: they make (or, AWS create_zone = false, look up) a zone and put a map/list of records
+# in it. A DnsRecord is ONE entry of that map/list in an existing zone, so the zone inputs are unsupported (the zone
+# comes from a ZoneLookup, spec.zoneRef) and the entry's attributes are listed as records.<attr> / recordsets.<attr>.
+# One record set per XR because a record set is what an app owns (its own name), Guardrails and deletionPolicy apply per
+# record, and ownership of a shared zone stays visible per namespace.
+clouds:
+  aws:
+    module: terraform-aws-modules/route53/aws
+    version: 6.5.1
+    variables:
+    - { name: create, status: unsupported, reason: XR existence controls creation }
+    - { name: create_zone, status: unsupported, reason: "always false: a DnsRecord never creates its zone (data source mode)" }
+    - { name: name, status: unsupported, reason: "zone lookup (data aws_route53_zone): ZoneLookup aws.name, via spec.zoneRef" }
+    - { name: private_zone, status: unsupported, reason: "zone lookup: ZoneLookup aws.privateZone, via spec.zoneRef" }
+    - { name: vpc_id, status: unsupported, reason: "zone lookup: ZoneLookup aws.vpcId, via spec.zoneRef" }
+    - { name: zone_id (modelled, the module's local.zone_id), field: zoneId, status: supported, mrField: Record.spec.forProvider.zoneId }
+    - { name: comment, status: unsupported, reason: zone creation only (create_zone = true) }
+    - { name: delegation_set_id, status: unsupported, reason: zone creation only (create_zone = true) }
+    - { name: enable_accelerated_recovery, status: unsupported, reason: zone creation only (create_zone = true) }
+    - { name: force_destroy, status: unsupported, reason: zone creation only (create_zone = true) }
+    - { name: ignore_vpc, status: unsupported, reason: zone creation only (create_zone = true) }
+    - { name: vpc, status: unsupported, reason: zone creation only (create_zone = true) }
+    - { name: vpc_association_authorizations, status: unsupported, reason: zone creation only (create_zone = true) }
+    - { name: enable_dnssec, status: unsupported, reason: zone-level DNSSEC, owned by the zone's owner }
+    - { name: create_dnssec_kms_key, status: unsupported, reason: zone-level DNSSEC, owned by the zone's owner }
+    - { name: dnssec_kms_key_aliases, status: unsupported, reason: zone-level DNSSEC, owned by the zone's owner }
+    - { name: dnssec_kms_key_arn, status: unsupported, reason: zone-level DNSSEC, owned by the zone's owner }
+    - { name: dnssec_kms_key_description, status: unsupported, reason: zone-level DNSSEC, owned by the zone's owner }
+    - { name: dnssec_kms_key_tags, status: unsupported, reason: zone-level DNSSEC, owned by the zone's owner }
+    - { name: dnssec_key_signing_key_name, status: unsupported, reason: zone-level DNSSEC, owned by the zone's owner }
+    - { name: tags, status: unsupported, reason: "tags the zone (and DNSSEC key); Route53 records cannot be tagged" }
+    - { name: timeouts, status: unsupported, reason: Terraform-only zone timeouts }
+    - { name: records, status: unsupported, reason: "one XR is one entry of this map (the key is not used: spec.recordName names the record); its attributes are the records.* rows" }
+    - { name: records.alias, field: alias, status: supported, mrField: Record.spec.forProvider.alias (zoneId "self" = this zone) }
+    - { name: records.allow_overwrite, field: allowOverwrite, status: supported, mrField: Record.spec.forProvider.allowOverwrite }
+    - { name: records.cidr_routing_policy, field: cidrRoutingPolicy, status: supported, mrField: Record.spec.forProvider.cidrRoutingPolicy }
+    - { name: records.failover_routing_policy, field: failoverRoutingPolicy, status: supported, mrField: Record.spec.forProvider.failoverRoutingPolicy }
+    - { name: records.geolocation_routing_policy, field: geolocationRoutingPolicy, status: supported, mrField: Record.spec.forProvider.geolocationRoutingPolicy }
+    - { name: records.geoproximity_routing_policy, field: geoproximityRoutingPolicy, status: supported, mrField: Record.spec.forProvider.geoproximityRoutingPolicy (coordinates as strings) }
+    - { name: records.health_check_id, field: healthCheckId, status: supported, mrField: Record.spec.forProvider.healthCheckId }
+    - { name: records.latency_routing_policy, field: latencyRoutingPolicy, status: supported, mrField: Record.spec.forProvider.latencyRoutingPolicy }
+    - { name: records.multivalue_answer_routing_policy, field: multivalueAnswerRoutingPolicy, status: supported, mrField: Record.spec.forProvider.multivalueAnswerRoutingPolicy }
+    - { name: records.name, field: name, status: supported, mrField: Record.spec.forProvider.name ("<name>.<zone>"; default from spec.recordName) }
+    - { name: records.full_name, field: fullName, status: supported, mrField: Record.spec.forProvider.name }
+    - { name: records.records, field: records, status: supported, mrField: Record.spec.forProvider.records (default spec.records) }
+    - { name: records.set_identifier, field: setIdentifier, status: supported, mrField: Record.spec.forProvider.setIdentifier }
+    - { name: records.ttl, field: ttl, status: supported, mrField: Record.spec.forProvider.ttl (default spec.ttl, else 300) }
+    - { name: records.type, field: type, status: supported, mrField: Record.spec.forProvider.type (default spec.type) }
+    - { name: records.weighted_routing_policy, field: weightedRoutingPolicy, status: supported, mrField: Record.spec.forProvider.weightedRoutingPolicy }
+    - { name: records.timeouts, status: unsupported, reason: Terraform-only timeouts (Crossplane keeps reconciling) }
+  gcp:
+    module: terraform-google-modules/cloud-dns/google
+    version: 7.2.1
+    variables:
+    - { name: name, field: managedZone, status: supported, mrField: RecordSet.spec.forProvider.managedZone (default from spec.zoneRef) }
+    - { name: domain, field: domain, status: supported, mrField: RecordSet.spec.forProvider.name ("<name>.<domain>"; default from spec.zoneRef) }
+    - { name: project_id, field: project, status: supported, mrField: RecordSet.spec.forProvider.project (default from spec.zoneRef, else setting gcpProject) }
+    - { name: type, status: unsupported, reason: "zone type (public/private/...); zone creation only, the module always creates its zone" }
+    - { name: description, status: unsupported, reason: zone creation only }
+    - { name: labels, status: unsupported, reason: "zone labels; record sets cannot be labelled" }
+    - { name: force_destroy, status: unsupported, reason: zone creation only }
+    - { name: dnssec_config, status: unsupported, reason: zone creation only }
+    - { name: default_key_specs_key, status: unsupported, reason: zone creation only }
+    - { name: default_key_specs_zone, status: unsupported, reason: zone creation only }
+    - { name: enable_logging, status: unsupported, reason: zone creation only }
+    - { name: private_visibility_config_networks, status: unsupported, reason: zone creation only (private zones) }
+    - { name: gke_clusters_list, status: unsupported, reason: zone creation only (private zones) }
+    - { name: target_network, status: unsupported, reason: zone creation only (peering zones) }
+    - { name: target_name_server_addresses, status: unsupported, reason: zone creation only (forwarding zones) }
+    - { name: service_namespace_url, status: unsupported, reason: zone creation only (service directory zones) }
+    - { name: iam_choice, status: unsupported, reason: "zone IAM; the zone's owner manages who may change it" }
+    - { name: role, status: unsupported, reason: "zone IAM; the zone's owner manages who may change it" }
+    - { name: member, status: unsupported, reason: "zone IAM; the zone's owner manages who may change it" }
+    - { name: members, status: unsupported, reason: "zone IAM; the zone's owner manages who may change it" }
+    - { name: recordsets, status: unsupported, reason: "one XR is one entry of this list; its attributes are the recordsets.* rows" }
+    - { name: recordsets.name, field: name, status: supported, mrField: RecordSet.spec.forProvider.name ("" = apex; default from spec.recordName) }
+    - { name: recordsets.type, field: type, status: supported, mrField: RecordSet.spec.forProvider.type (default spec.type) }
+    - { name: recordsets.ttl, field: ttl, status: supported, mrField: RecordSet.spec.forProvider.ttl (default spec.ttl, else 300) }
+    - { name: recordsets.records, field: records, status: supported, mrField: RecordSet.spec.forProvider.rrdatas (default spec.records) }
+    - { name: recordsets.routing_policy, field: routingPolicy, status: supported, mrField: RecordSet.spec.forProvider.routingPolicy (wrr / geo, records -> rrdatas) }

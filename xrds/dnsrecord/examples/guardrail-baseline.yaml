@@ -1,0 +1,24 @@
+# Suggested baseline for DnsRecord. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: dnsrecord-baseline
+spec:
+  target:
+    kind: DnsRecord
+  locked:
+    aws:
+      # never take over a record someone else created (another team, Terraform, a certificate validation)
+      allowOverwrite: false
+  defaults:
+    # five minutes: short enough to move an endpoint, long enough to keep resolver traffic down
+    ttl: 300
+  forbidden:
+    # delegations (NS) and the zone's SOA belong to whoever owns the zone, not to app teams
+    type: [NS, SOA]
+    aws.type: [NS, SOA]
+    gcp.type: [NS, SOA]
+  deletionPolicy:
+    allowed: [Retain, Delete]
+    default: Retain
+  exceptions: []

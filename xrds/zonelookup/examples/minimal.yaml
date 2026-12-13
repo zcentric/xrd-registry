@@ -1,0 +1,9 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: ZoneLookup
+metadata:
+  name: public
+  namespace: default
+spec:
+  provider: aws
+  aws:
+    name: example.com

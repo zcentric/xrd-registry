@@ -1,0 +1,15 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: DnsRecord
+metadata:
+  name: api
+  namespace: default
+spec:
+  name: example-api
+  provider: gcp
+  zoneRef:
+    name: public                     # a ZoneLookup in this namespace (example.com.)
+  recordName: api                    # -> api.example.com.
+  type: A
+  records:
+  - 203.0.113.10
+  gcp: {}

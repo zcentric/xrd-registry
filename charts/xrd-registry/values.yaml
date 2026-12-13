@@ -24,6 +24,10 @@ xrds:
     enabled: true
   fileshare:
     enabled: true
+  zonelookup:
+    enabled: true
+  dnsrecord:
+    enabled: true
 
 # Read by compositions through the xrd-registry-settings ConfigMap.
 aws:

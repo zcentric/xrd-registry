@@ -18,9 +18,11 @@ cross-cloud spec in your Helm chart, platform policy enforced underneath.
 | [Registry](xrds/registry/README.md) | aws (ECR), gcp (Artifact Registry) | resource |
 | [Certificate](xrds/certificate/README.md) | aws, gcp | resource |
 | [NoSqlTable](xrds/nosqltable/README.md) | aws, gcp | resource |
+| [DnsRecord](xrds/dnsrecord/README.md) | aws (Route53), gcp (Cloud DNS) | resource (needs a ZoneLookup) |
 | [FileShare](xrds/fileshare/README.md) | aws (EFS), gcp (Filestore) | resource |
 | [NetworkLookup](xrds/networklookup/README.md) | aws, gcp | data source |
 | [KeyLookup](xrds/keylookup/README.md) | aws, gcp | data source |
+| [ZoneLookup](xrds/zonelookup/README.md) | aws, gcp | data source |
 | [Guardrail](xrds/guardrail/README.md) | — | platform policy (cluster-scoped) |
 
 ## Building on the registry
@@ -52,6 +54,7 @@ The chart does **not** install them; copy and adapt.
 | [Database](xrds/database/examples/guardrail-baseline.yaml) | AWS encryption at rest, no public endpoint, automatic minor upgrades, tags copied to snapshots; GCP TLS-only connections; `deletionPolicy` Retain or Delete | 7 days of automated backups, `Retain` | [USAGE](xrds/database/USAGE.md#baseline-guardrail) |
 | [Registry](xrds/registry/examples/guardrail-baseline.yaml) | ECR scan on push, no ECR Public repositories, `deletionPolicy` Retain or Delete | immutable image tags on both clouds, `Retain` | [USAGE](xrds/registry/USAGE.md#baseline-guardrail) |
 | [Certificate](xrds/certificate/examples/guardrail-baseline.yaml) | DNS validation, certificate transparency logging on and no exportable certificates (AWS), no 1024-bit RSA keys, `deletionPolicy` Retain or Delete | ECDSA P-256 keys (AWS), `Retain` | [USAGE](xrds/certificate/USAGE.md#baseline-guardrail) |
+| [DnsRecord](xrds/dnsrecord/examples/guardrail-baseline.yaml) | no NS/SOA records, never overwrite an existing record (AWS), `deletionPolicy` Retain or Delete | TTL 300, `Retain` | [USAGE](xrds/dnsrecord/USAGE.md#baseline-guardrail) |
 | [FileShare](xrds/fileshare/examples/guardrail-baseline.yaml) | AWS encryption at rest, file system policy always attached with TLS required (no lockout bypass), mount targets in the XR's own security group; `deletionPolicy` Retain or Delete | AWS Backup on, `Retain` | [USAGE](xrds/fileshare/USAGE.md#baseline-guardrail) |
 | [NoSqlTable](xrds/nosqltable/examples/guardrail-baseline.yaml) | point-in-time recovery on (both clouds), KMS encryption at rest (AWS), `deletionPolicy` Retain or Delete | on-demand capacity (AWS), `Retain` | [USAGE](xrds/nosqltable/USAGE.md#baseline-guardrail) |
 

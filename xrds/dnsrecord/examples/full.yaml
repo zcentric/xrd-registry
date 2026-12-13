@@ -1,0 +1,25 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: DnsRecord
+metadata:
+  name: api-blue
+  namespace: default
+spec:
+  name: example-api-blue
+  provider: aws
+  zoneRef:
+    name: public
+  recordName: api.example.com        # already in the zone: taken as is
+  type: A
+  ttl: 60
+  records:
+  - 203.0.113.10
+  - 203.0.113.11
+  deletionPolicy: Delete
+  writeConnectionSecretToRef:
+    name: api-dns                    # default: dnsrecord-api-blue
+  aws:
+    setIdentifier: blue              # one of several weighted records named api.example.com
+    weightedRoutingPolicy:
+      weight: 90
+    healthCheckId: 0f3a7c2e-1b4d-4e8a-9c6f-123456789abc
+    allowOverwrite: false

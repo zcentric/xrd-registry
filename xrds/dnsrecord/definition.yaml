@@ -1,0 +1,296 @@
+# DnsRecord: one DNS record set (name + type) in an existing zone: a Route53 record (AWS) or a Cloud DNS record set
+# (GCP). The zone comes from a ZoneLookup (spec.zoneRef) or is named in the cloud block. Hand-written from
+# reference.yaml: one XR is one entry of the module's records map (AWS) / recordsets list (GCP).
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: dnsrecords.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Namespaced
+  names:
+    kind: DnsRecord
+    plural: dnsrecords
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - { name: FQDN, type: string, jsonPath: .status.fqdn }
+    - { name: TYPE, type: string, jsonPath: .spec.type }
+    - { name: PROVIDER, type: string, jsonPath: .spec.provider }
+    - { name: MESSAGE, type: string, jsonPath: .status.message }
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required: [name, provider, recordName, type]
+            x-kubernetes-validations:
+            - rule: "self.provider != 'aws' || has(self.aws)"
+              message: "spec.aws is required when provider is aws"
+            - rule: "self.provider != 'gcp' || has(self.gcp)"
+              message: "spec.gcp is required when provider is gcp"
+            - rule: >-
+                has(self.zoneRef) || (self.provider == 'aws' && has(self.aws) && has(self.aws.zoneId)) ||
+                (self.provider == 'gcp' && has(self.gcp) && has(self.gcp.managedZone))
+              message: "set spec.zoneRef (a ZoneLookup), or name the zone in aws.zoneId / gcp.managedZone"
+            properties:
+              name:
+                type: string
+                description: >-
+                  Names the composed resource (Route53 records and Cloud DNS record sets have no name of their own; the
+                  DNS name is recordName). Immutable.
+                pattern: ^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$
+                maxLength: 63
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: name is immutable
+              provider:
+                type: string
+                description: Cloud the zone is in.
+                enum: [aws, gcp]
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: provider is immutable
+              tags:
+                type: object
+                description: >-
+                  Accepted for consistency, but DNS records carry no tags or labels on either cloud. managed-by,
+                  xr-namespace and xr-name are set by the platform.
+                additionalProperties:
+                  type: string
+                x-kubernetes-validations:
+                - rule: "!('managed-by' in self) && !('xr-namespace' in self) && !('xr-name' in self)"
+                  message: managed-by, xr-namespace and xr-name are platform tags and cannot be set
+              writeConnectionSecretToRef:
+                type: object
+                description: 'Secret the composition writes for apps (DNSRECORD_FQDN). Default name: dnsrecord-<metadata.name>.'
+                properties:
+                  name:
+                    type: string
+                    pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+              deletionPolicy:
+                type: string
+                # No schema default: an unset value lets a Guardrail's default apply (fallback Retain).
+                description: >-
+                  Delete: removed with the XR. Retain (default): left in the zone. Force: same as Delete (records have
+                  no deletion protection).
+                enum: [Delete, Retain, Force]
+              zoneRef:
+                type: object
+                description: >-
+                  A ZoneLookup in this namespace: the zone the record goes in (its id / managed zone, DNS name and GCP
+                  project). aws.zoneId / gcp.managedZone win over it. Immutable: a record can't move zones; make a new XR.
+                required: [name]
+                properties:
+                  name:
+                    type: string
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: zoneRef is immutable
+              recordName:
+                type: string
+                description: >-
+                  DNS name of the record. Relative to the zone (api -> api.example.com), "" or "@" for the zone apex,
+                  a name already ending in the zone's domain is taken as is (api.example.com), and a trailing dot makes
+                  it absolute (api.example.com.). Must lie inside the zone. aws.name / aws.fullName / gcp.name win over
+                  it. Immutable.
+                maxLength: 253
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: recordName is immutable
+              type:
+                type: string
+                description: 'Record type. AWS: aws.type; GCP: gcp.type. Immutable.'
+                enum: [A, AAAA, ALIAS, CAA, CNAME, DNSKEY, DS, HTTPS, IPSECKEY, MX, NAPTR, NS, PTR, SOA, SPF, SRV, SSHFP, SVCB, TLSA, TXT]
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: type is immutable
+              ttl:
+                type: integer
+                minimum: 0
+                description: >-
+                  Seconds resolvers may cache the record. Unset: 300 (registry default; both clouds need one). Ignored
+                  for AWS alias records. AWS: aws.ttl; GCP: gcp.ttl.
+              records:
+                type: array
+                description: >-
+                  Record values, e.g. [203.0.113.10] or ["10 mail.example.com."]. AWS: aws.records (TXT values are
+                  quoted by the provider); GCP: gcp.records (rrdatas; quote TXT values yourself).
+                items:
+                  type: string
+              aws:
+                type: object
+                description: >-
+                  One entry of terraform-aws-modules/route53/aws 6.5.1 `records` (create_zone = false), plus the zone id
+                  (see reference.yaml). Unset fields are left to Route53.
+                properties:
+                  zoneId:
+                    type: string
+                    description: 'Hosted zone id. Default: the ZoneLookup''s status.aws.zoneId (spec.zoneRef). Immutable in Route53.'
+                  name:
+                    type: string
+                    description: 'Name relative to the zone, as the module''s `name` (api -> api.<zone>). Default: from spec.recordName.'
+                  fullName:
+                    type: string
+                    description: Full record name, used as is (module `full_name`).
+                  type:
+                    type: string
+                    description: 'Record type. Default: spec.type.'
+                  ttl:
+                    type: number
+                    description: 'TTL. Default: spec.ttl, else 300. Not sent for alias records.'
+                  records:
+                    type: array
+                    items:
+                      type: string
+                    description: 'Record values. Default: spec.records. Not allowed with alias.'
+                  alias:
+                    type: object
+                    description: Alias to an AWS resource (load balancer, CloudFront, S3 website, another record).
+                    required: [name, zoneId]
+                    properties:
+                      name:
+                        type: string
+                        description: DNS name of the target, e.g. my-lb-123.us-east-1.elb.amazonaws.com.
+                      zoneId:
+                        type: string
+                        description: Hosted zone id of the target ("self" = this record's zone, as the module).
+                      evaluateTargetHealth:
+                        type: boolean
+                        description: 'Module default: false.'
+                  allowOverwrite:
+                    type: boolean
+                    description: Take over a record of the same name and type that already exists (provider default false).
+                  setIdentifier:
+                    type: string
+                    description: Distinguishes records of the same name and type; required with a routing policy.
+                  healthCheckId:
+                    type: string
+                    description: Route53 health check the record depends on.
+                  multivalueAnswerRoutingPolicy:
+                    type: boolean
+                    description: Multivalue answer routing.
+                  cidrRoutingPolicy:
+                    type: object
+                    required: [collectionId, locationName]
+                    properties:
+                      collectionId: { type: string }
+                      locationName: { type: string }
+                  failoverRoutingPolicy:
+                    type: object
+                    required: [type]
+                    properties:
+                      type:
+                        type: string
+                        enum: [PRIMARY, SECONDARY]
+                  geolocationRoutingPolicy:
+                    type: object
+                    properties:
+                      continent: { type: string }
+                      country: { type: string }
+                      subdivision: { type: string }
+                  geoproximityRoutingPolicy:
+                    type: object
+                    properties:
+                      awsRegion: { type: string }
+                      bias: { type: number }
+                      coordinates:
+                        type: array
+                        items:
+                          type: object
+                          required: [latitude, longitude]
+                          properties:
+                            latitude: { type: number }
+                            longitude: { type: number }
+                      localZoneGroup: { type: string }
+                  latencyRoutingPolicy:
+                    type: object
+                    required: [region]
+                    properties:
+                      region: { type: string }
+                  weightedRoutingPolicy:
+                    type: object
+                    required: [weight]
+                    properties:
+                      weight: { type: number }
+              gcp:
+                type: object
+                description: >-
+                  One entry of terraform-google-modules/cloud-dns/google 7.2.1 `recordsets`, plus the module's zone inputs
+                  name (managedZone), domain and project_id (see reference.yaml).
+                properties:
+                  managedZone:
+                    type: string
+                    description: 'Managed zone name (module `name`). Default: the ZoneLookup''s status.gcp.managedZone.'
+                  domain:
+                    type: string
+                    description: >-
+                      The zone's DNS name, e.g. example.com. (module `domain`). Default: the ZoneLookup's dnsName; needed with
+                      managedZone for relative names.
+                  project:
+                    type: string
+                    description: 'Project of the zone (module `project_id`). Default: the ZoneLookup''s, else the registry setting gcpProject.'
+                  name:
+                    type: string
+                    description: 'Name relative to domain, "" for the apex (as the module). Default: from spec.recordName.'
+                  type:
+                    type: string
+                    description: 'Record type. Default: spec.type.'
+                  ttl:
+                    type: number
+                    description: 'TTL. Default: spec.ttl, else 300.'
+                  records:
+                    type: array
+                    items:
+                      type: string
+                    description: 'rrdatas. Default: spec.records. Leave unset with routingPolicy.'
+                  routingPolicy:
+                    type: object
+                    description: Weighted round robin or geolocation answers (module shape).
+                    properties:
+                      wrr:
+                        type: array
+                        items:
+                          type: object
+                          required: [weight, records]
+                          properties:
+                            weight: { type: number }
+                            records:
+                              type: array
+                              items: { type: string }
+                      geo:
+                        type: array
+                        items:
+                          type: object
+                          required: [location, records]
+                          properties:
+                            location: { type: string }
+                            records:
+                              type: array
+                              items: { type: string }
+          status:
+            type: object
+            properties:
+              message:
+                type: string
+              fqdn:
+                type: string
+                description: The record's full name, without the trailing dot.
+              zoneId:
+                type: string
+                description: 'AWS: hosted zone id; GCP: projects/<p>/managedZones/<zone>.'
+              aws:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: 'The module''s records output for this record: id, fqdn, name, type, zoneId.'
+              gcp:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: 'The record set: id, name (with trailing dot), type, managedZone, project.'
+              guardrails:
+                type: object
+                description: Guardrails applied and exceptions used (audit).
+                x-kubernetes-preserve-unknown-fields: true

@@ -1,0 +1,22 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: DnsRecord
+metadata:
+  name: api
+  namespace: default
+spec:
+  name: example-api
+  provider: gcp
+  recordName: "@"                    # the zone apex: example.com.
+  type: A
+  ttl: 60
+  deletionPolicy: Delete
+  gcp:
+    managedZone: example-com         # zone named directly instead of a zoneRef
+    domain: example.com.
+    project: dns-host-proj
+    routingPolicy:
+      wrr:
+      - weight: 90
+        records: [203.0.113.10]
+      - weight: 10
+        records: [203.0.113.20]

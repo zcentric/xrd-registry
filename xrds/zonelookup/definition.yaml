@@ -1,0 +1,108 @@
+# Data source: finds one existing DNS zone (Route53 hosted zone / Cloud DNS managed zone). Composes nothing.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: zonelookups.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Namespaced
+  names:
+    kind: ZoneLookup
+    plural: zonelookups
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - { name: PROVIDER, type: string, jsonPath: .spec.provider }
+    - { name: FOUND, type: boolean, jsonPath: .status.found }
+    - { name: MESSAGE, type: string, jsonPath: .status.message }
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required: [provider]
+            x-kubernetes-validations:
+            - rule: "self.provider != 'aws' || has(self.aws)"
+              message: "spec.aws is required when provider is aws"
+            - rule: "self.provider != 'gcp' || has(self.gcp)"
+              message: "spec.gcp is required when provider is gcp"
+            properties:
+              provider:
+                type: string
+                description: Cloud to look in.
+                enum: [aws, gcp]
+              aws:
+                type: object
+                description: >-
+                  One Route53 hosted zone, found like data "aws_route53_zone" (what terraform-aws-modules/route53 does with
+                  create_zone = false). Every field set must match the same zone.
+                x-kubernetes-validations:
+                - rule: "has(self.name) || has(self.zoneId) || (has(self.tags) && size(self.tags) > 0)"
+                  message: "set name, zoneId or tags"
+                - rule: "!has(self.vpcId) || !has(self.privateZone) || self.privateZone"
+                  message: "vpcId finds private zones; privateZone cannot be false with it"
+                properties:
+                  region:
+                    type: string
+                    description: "Region the Route53 API is called in (Route53 is global). Default: us-east-1."
+                  name:
+                    type: string
+                    description: Zone domain, e.g. example.com (a trailing dot is fine).
+                  zoneId:
+                    type: string
+                    description: Hosted zone id, e.g. Z0123456789ABCDEFGHIJ.
+                  privateZone:
+                    type: boolean
+                    description: >-
+                      Public (false) or private (true) zone. Unset: false when searching by name or tags, either when
+                      zoneId is set, true with vpcId (as data "aws_route53_zone").
+                  vpcId:
+                    type: string
+                    description: Only a private zone associated with this VPC.
+                  tags:
+                    type: object
+                    description: "Tags the zone must carry (all of them). Exactly one zone must match."
+                    additionalProperties: { type: string }
+              gcp:
+                type: object
+                description: One Cloud DNS managed zone. Every field set must match the same zone.
+                x-kubernetes-validations:
+                - rule: "has(self.name) || has(self.dnsName)"
+                  message: "set name or dnsName"
+                properties:
+                  name:
+                    type: string
+                    description: Managed zone name, e.g. example-com.
+                  dnsName:
+                    type: string
+                    description: Zone domain, e.g. example.com (a trailing dot is fine).
+                  visibility:
+                    type: string
+                    description: Only public or only private zones (a public and a private zone may share a dnsName).
+                    enum: [public, private]
+                  project:
+                    type: string
+                    description: "Project the zone lives in. Default: the registry setting gcpProject."
+          status:
+            type: object
+            properties:
+              message: { type: string }
+              found: { type: boolean, description: Exactly one zone matched at lastChecked. }
+              lastChecked: { type: string, description: "RFC 3339 time of the last successful query." }
+              query: { type: string, description: The spec the published result was looked up with. }
+              aws:
+                type: object
+                description: >-
+                  zoneId, arn, name (no trailing dot), nameServers, privateZone, comment, resourceRecordSetCount, vpcIds.
+                x-kubernetes-preserve-unknown-fields: true
+              gcp:
+                type: object
+                description: >-
+                  managedZone, id, managedZoneId, dnsName (with trailing dot), nameServers, visibility, description, project.
+                x-kubernetes-preserve-unknown-fields: true
+              guardrails:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true

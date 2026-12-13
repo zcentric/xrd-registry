@@ -1,0 +1,11 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: ZoneLookup
+metadata:
+  name: public
+  namespace: default
+spec:
+  provider: gcp
+  gcp:
+    dnsName: example.com
+    visibility: public
+    project: dns-host-proj              # default: the registry setting gcpProject

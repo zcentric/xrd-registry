@@ -121,6 +121,7 @@ UNSCOPED = {
     'Route53ValidationRecords': 'Route53 records cannot be tagged and ChangeResourceRecordSets has no tag condition (scoped to CNAMEs named _*)',
     'PopulateNewTables': 'restore, S3 import and replica creation write items into a new table that has no tags yet',
     'MountTargetNetworkInterfaces': "EFS creates/deletes/modifies the mount target ENI with the caller's EC2 permissions; the ENI carries no tags",
+    'Route53Records': 'Route53 records cannot be tagged and ChangeResourceRecordSets has no tag condition (scoped to every record type but NS/SOA; narrow Resource to your zone ARNs)',
     'SubscriptionsUntaggable': 'SNS subscriptions cannot be tagged (creating one is scoped by its topic: sns:Subscribe)',
 }
 READ = ('Describe', 'Get', 'List')

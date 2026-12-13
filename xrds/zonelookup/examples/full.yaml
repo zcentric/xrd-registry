@@ -1,0 +1,14 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: ZoneLookup
+metadata:
+  name: internal
+  namespace: default
+spec:
+  provider: aws
+  aws:
+    region: us-east-1
+    name: internal.example.com          # every field set must match the same zone
+    privateZone: true
+    vpcId: vpc-0123456789abcdef0
+    tags:
+      owner: platform
