@@ -8,19 +8,19 @@ cross-cloud spec in your Helm chart, platform policy enforced underneath.
 
 ## XRDs
 
-| Kind | Clouds | Type | Docs |
+| Kind | Clouds | Type |
 |------|--------|------|------|
-| [Bucket](xrds/bucket/README.md) | aws | resource | README, USAGE, IAM, TROUBLESHOOTING |
-| [Cache](xrds/cache/README.md) | aws, gcp | resource (needs a NetworkLookup) | README, USAGE, IAM, TROUBLESHOOTING |
-| [Queue](xrds/queue/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
-| [Topic](xrds/topic/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
-| [Database](xrds/database/README.md) | aws (RDS, Aurora), gcp (Cloud SQL) | resource | README, USAGE, IAM, TROUBLESHOOTING |
-| [Registry](xrds/registry/README.md) | aws (ECR), gcp (Artifact Registry) | resource | README, USAGE, IAM, TROUBLESHOOTING |
-| [Certificate](xrds/certificate/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
-| [NoSqlTable](xrds/nosqltable/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
-| [NetworkLookup](xrds/networklookup/README.md) | aws, gcp | data source | README, USAGE, IAM, TROUBLESHOOTING |
-| [KeyLookup](xrds/keylookup/README.md) | aws, gcp | data source | README, USAGE, IAM, TROUBLESHOOTING |
-| [Guardrail](xrds/guardrail/README.md) | — | platform policy (cluster-scoped) | README, USAGE, IAM, TROUBLESHOOTING |
+| [Bucket](xrds/bucket/README.md) | aws | resource |
+| [Cache](xrds/cache/README.md) | aws, gcp | resource (needs a NetworkLookup) |
+| [Queue](xrds/queue/README.md) | aws, gcp | resource |
+| [Topic](xrds/topic/README.md) | aws, gcp | resource |
+| [Database](xrds/database/README.md) | aws (RDS, Aurora), gcp (Cloud SQL) | resource |
+| [Registry](xrds/registry/README.md) | aws (ECR), gcp (Artifact Registry) | resource |
+| [Certificate](xrds/certificate/README.md) | aws, gcp | resource |
+| [NoSqlTable](xrds/nosqltable/README.md) | aws, gcp | resource |
+| [NetworkLookup](xrds/networklookup/README.md) | aws, gcp | data source |
+| [KeyLookup](xrds/keylookup/README.md) | aws, gcp | data source |
+| [Guardrail](xrds/guardrail/README.md) | — | platform policy (cluster-scoped) |
 
 ## Building on the registry
 
