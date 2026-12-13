@@ -16,6 +16,12 @@ xrds:
     enabled: true
   database:
     enabled: true
+  registry:
+    enabled: true
+  certificate:
+    enabled: true
+  nosqltable:
+    enabled: true
 
 # Read by compositions through the xrd-registry-settings ConfigMap.
 aws:

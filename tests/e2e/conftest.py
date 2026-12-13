@@ -54,7 +54,7 @@ def namespace(request):
     name = 'e2e-' + re.sub('[^a-z0-9]+', '-', request.node.name.lower())[:40].strip('-')
     apply({'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': name}})
     yield name
-    for kind in ('bucket', 'cache', 'queue', 'topic', 'database', 'networklookup', 'keylookup'):
+    for kind in ('bucket', 'cache', 'queue', 'topic', 'database', 'registry', 'certificate', 'nosqltable', 'networklookup', 'keylookup'):
         kubectl('delete', f'{kind}.platform.zcentric.com', '--all', '-n', name, '--wait', '--timeout=3m', check=False)
     kubectl('delete', 'namespace', name, '--wait=false', check=False)
 

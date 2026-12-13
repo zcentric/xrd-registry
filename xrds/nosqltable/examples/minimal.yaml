@@ -1,0 +1,13 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: NoSqlTable
+metadata:
+  name: orders
+  namespace: default
+spec:
+  name: example-orders
+  provider: aws
+  aws:
+    region: us-east-1
+    hashKey: id
+    attributes:
+    - { name: id, type: S }

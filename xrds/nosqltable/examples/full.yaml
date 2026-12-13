@@ -1,0 +1,56 @@
+# Provisioned table with a GSI, an LSI, streams, TTL, autoscaling and a resource policy.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: NoSqlTable
+metadata:
+  name: orders-full
+  namespace: default
+spec:
+  name: example-orders-full
+  provider: aws
+  tags:
+    team: orders
+  deletionPolicy: Delete
+  pointInTimeRecovery: true            # root field: aws.pointInTimeRecoveryEnabled
+  writeConnectionSecretToRef:
+    name: orders-table
+  aws:
+    region: us-east-1
+    billingMode: PROVISIONED
+    readCapacity: 5
+    writeCapacity: 5
+    hashKey: customerId
+    rangeKey: orderId
+    attributes:
+    - { name: customerId, type: S }
+    - { name: orderId, type: S }
+    - { name: status, type: S }
+    - { name: createdAt, type: N }
+    globalSecondaryIndexes:
+    - name: by-status
+      hashKey: status
+      rangeKey: createdAt
+      projectionType: INCLUDE
+      nonKeyAttributes: [total]
+      readCapacity: 5
+      writeCapacity: 5
+    localSecondaryIndexes:
+    - name: by-created
+      rangeKey: createdAt
+      projectionType: KEYS_ONLY
+    pointInTimeRecoveryPeriodInDays: 14
+    serverSideEncryptionEnabled: true   # AWS-managed key (alias/aws/dynamodb)
+    streamEnabled: true
+    streamViewType: NEW_AND_OLD_IMAGES
+    ttlEnabled: true
+    ttlAttributeName: expiresAt
+    tableClass: STANDARD
+    autoscalingEnabled: true
+    autoscalingDefaults: { scaleInCooldown: 60, scaleOutCooldown: 60, targetValue: 70 }
+    autoscalingRead: { maxCapacity: 50 }
+    autoscalingWrite: { maxCapacity: 50, targetValue: 60 }
+    autoscalingIndexes:
+      by-status: { readMinCapacity: 5, readMaxCapacity: 20, writeMinCapacity: 5, writeMaxCapacity: 20 }
+    resourcePolicy: |
+      {"Version": "2012-10-17", "Statement": [{"Sid": "OrdersServiceRead", "Effect": "Allow",
+        "Principal": {"AWS": "arn:aws:iam::111122223333:role/orders-service"},
+        "Action": ["dynamodb:GetItem", "dynamodb:Query"], "Resource": "__DYNAMODB_TABLE_ARN__"}]}

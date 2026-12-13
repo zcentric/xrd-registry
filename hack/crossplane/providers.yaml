@@ -69,3 +69,35 @@ metadata:
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-aws-secretsmanager:v2.10.0
   runtimeConfigRef: { name: aws-emulator }
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-ecr
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-ecr:v2.10.0
+  runtimeConfigRef: { name: aws-emulator }
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-acm
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-acm:v2.10.0
+  runtimeConfigRef: { name: aws-emulator }
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-route53
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-route53:v2.10.0
+  runtimeConfigRef: { name: aws-emulator }
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-dynamodb
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-dynamodb:v2.10.0
+  runtimeConfigRef: { name: aws-emulator }

@@ -1,0 +1,10 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: NoSqlTable
+metadata:
+  name: orders
+  namespace: default
+spec:
+  name: example-orders
+  provider: gcp
+  gcp:
+    location: nam5

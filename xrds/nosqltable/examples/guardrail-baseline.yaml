@@ -1,0 +1,30 @@
+# Suggested baseline for NoSqlTable. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: nosqltable-baseline
+spec:
+  target:
+    kind: NoSqlTable
+  locked:
+    # continuous backups (point-in-time restore) on every table, both clouds
+    pointInTimeRecovery: true
+    # customer-managed keys at rest: uncomment with your keys (one region per Guardrail for AWS; scope it with
+    # namespaceSelector). Each table uses its own cloud's entry.
+    # encryptionKey:
+    #   aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+    #   gcp: projects/my-project/locations/us/keyRings/platform/cryptoKeys/tables
+    # Or, for every region at once: each table uses its namespace's KeyLookup named platform-key.
+    # encryptionKeyRef: { name: platform-key }
+    aws:
+      # encrypt with a KMS key (the AWS-managed alias/aws/dynamodb unless a customer key is set): key use shows in CloudTrail
+      serverSideEncryptionEnabled: true
+  defaults:
+    aws:
+      # on-demand capacity unless the team chooses provisioned
+      billingMode: PAY_PER_REQUEST
+  forbidden: {}
+  deletionPolicy:
+    allowed: [Retain, Delete]
+    default: Retain
+  exceptions: []

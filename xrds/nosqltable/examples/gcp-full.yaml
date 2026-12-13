@@ -1,0 +1,27 @@
+# Datastore-mode database with a composite index, a TTL field and a field excluded from indexing.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: NoSqlTable
+metadata:
+  name: orders-full
+  namespace: default
+spec:
+  name: example-orders-full
+  provider: gcp
+  deletionPolicy: Delete
+  pointInTimeRecovery: true            # root field: gcp.pointInTimeRecoveryEnablement
+  gcp:
+    location: us-east1
+    databaseType: DATASTORE_MODE
+    concurrencyMode: OPTIMISTIC
+    compositeIndexConfiguration:
+    - indexId: orders-by-status
+      collection: orders
+      fields:
+      - { fieldPath: status, order: ASCENDING }
+      - { fieldPath: createdAt, order: DESCENDING }
+    fieldConfiguration:
+    - collection: orders
+      field: expiresAt
+      ttlEnabled: true
+    - collection: orders
+      field: payload                   # no scopes: single-field indexing off for this field

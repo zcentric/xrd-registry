@@ -1,0 +1,66 @@
+# Every input of each reference module appears exactly once. See AGENTS.md "reference.yaml".
+# AWS: a DynamoDB table (+ resource policy, + Application Auto Scaling targets/policies for provisioned capacity).
+# GCP: a Firestore database (Native or Datastore mode) + its composite indexes and single-field settings. Firestore's
+# unit of provisioning is the database (serverless, PITR, CMEK, deletion protection), the closest match to a
+# DynamoDB table; Bigtable needs a node-provisioned instance and has no PITR, so it is not the counterpart.
+clouds:
+  aws:
+    module: terraform-aws-modules/dynamodb-table/aws
+    version: 5.5.3
+    variables:
+    - { name: attributes, field: attributes, status: supported, mrField: Table.spec.forProvider.attribute }
+    - { name: autoscaling_defaults, field: autoscalingDefaults, status: supported, mrField: Policy.spec.forProvider.targetTrackingScalingPolicyConfiguration }
+    - { name: autoscaling_enabled, field: autoscalingEnabled, status: supported, mrField: "Target/Policy existence; Table.spec.initProvider.{read,write}Capacity" }
+    - { name: autoscaling_indexes, field: autoscalingIndexes, status: supported, mrField: "Target/Policy (dynamodb:index:*CapacityUnits)" }
+    - { name: autoscaling_read, field: autoscalingRead, status: supported, mrField: "Target/Policy (dynamodb:table:ReadCapacityUnits)" }
+    - { name: autoscaling_write, field: autoscalingWrite, status: supported, mrField: "Target/Policy (dynamodb:table:WriteCapacityUnits)" }
+    - { name: billing_mode, field: billingMode, status: supported, mrField: Table.spec.forProvider.billingMode }
+    - { name: create_table, status: unsupported, reason: XR existence controls creation }
+    - { name: deletion_protection_enabled, field: deletionProtectionEnabled, status: supported, mrField: "Table.spec.forProvider.deletionProtectionEnabled (follows deletionPolicy; a contradicting value is rejected)" }
+    - { name: global_secondary_indexes, field: globalSecondaryIndexes, status: supported, mrField: Table.spec.forProvider.globalSecondaryIndex }
+    - { name: global_table_witness, field: globalTableWitness, status: supported, mrField: Table.spec.forProvider.globalTableWitness }
+    - { name: hash_key, field: hashKey, status: supported, mrField: Table.spec.forProvider.hashKey }
+    - { name: ignore_changes_global_secondary_index, field: ignoreChangesGlobalSecondaryIndex, status: supported, mrField: Table.spec.initProvider.globalSecondaryIndex }
+    - { name: import_table, field: importTable, status: supported, mrField: Table.spec.forProvider.importTable }
+    - { name: local_secondary_indexes, field: localSecondaryIndexes, status: supported, mrField: Table.spec.forProvider.localSecondaryIndex }
+    - { name: name, status: unsupported, reason: spec.name }
+    - { name: on_demand_throughput, field: onDemandThroughput, status: supported, mrField: Table.spec.forProvider.onDemandThroughput }
+    - { name: point_in_time_recovery_enabled, field: pointInTimeRecoveryEnabled, status: supported, mrField: Table.spec.forProvider.pointInTimeRecovery.enabled }
+    - { name: point_in_time_recovery_period_in_days, field: pointInTimeRecoveryPeriodInDays, status: supported, mrField: Table.spec.forProvider.pointInTimeRecovery.recoveryPeriodInDays }
+    - { name: range_key, field: rangeKey, status: supported, mrField: Table.spec.forProvider.rangeKey }
+    - { name: read_capacity, field: readCapacity, status: supported, mrField: Table.spec.forProvider.readCapacity }
+    - { name: region, field: region, status: supported, mrField: "*.spec.forProvider.region" }
+    - { name: replica_regions, field: replicaRegions, status: supported, mrField: Table.spec.forProvider.replica }
+    - { name: resource_policy, field: resourcePolicy, status: supported, mrField: ResourcePolicy.spec.forProvider.policy }
+    - { name: restore_date_time, field: restoreDateTime, status: supported, mrField: Table.spec.forProvider.restoreDateTime }
+    - { name: restore_source_name, field: restoreSourceName, status: supported, mrField: Table.spec.forProvider.restoreSourceName }
+    - { name: restore_source_table_arn, field: restoreSourceTableArn, status: supported, mrField: Table.spec.forProvider.restoreSourceTableArn }
+    - { name: restore_to_latest_time, field: restoreToLatestTime, status: supported, mrField: Table.spec.forProvider.restoreToLatestTime }
+    - { name: server_side_encryption_enabled, field: serverSideEncryptionEnabled, status: supported, mrField: Table.spec.forProvider.serverSideEncryption.enabled }
+    - { name: server_side_encryption_kms_key_arn, field: serverSideEncryptionKmsKeyArn, status: supported, mrField: Table.spec.forProvider.serverSideEncryption.kmsKeyArn }
+    - { name: stream_enabled, field: streamEnabled, status: supported, mrField: Table.spec.forProvider.streamEnabled }
+    - { name: stream_view_type, field: streamViewType, status: supported, mrField: Table.spec.forProvider.streamViewType }
+    - { name: table_class, field: tableClass, status: supported, mrField: Table.spec.forProvider.tableClass }
+    - { name: tags, status: unsupported, reason: spec.tags }
+    - { name: timeouts, status: unsupported, reason: Terraform operation timeouts; the provider retries on its own and the MR has no such field }
+    - { name: ttl_attribute_name, field: ttlAttributeName, status: supported, mrField: Table.spec.forProvider.ttl.attributeName }
+    - { name: ttl_enabled, field: ttlEnabled, status: supported, mrField: Table.spec.forProvider.ttl.enabled }
+    - { name: warm_throughput, field: warmThroughput, status: supported, mrField: Table.spec.forProvider.warmThroughput }
+    - { name: write_capacity, field: writeCapacity, status: supported, mrField: Table.spec.forProvider.writeCapacity }
+  gcp:
+    module: GoogleCloudPlatform/firestore/google
+    version: 0.4.0
+    variables:
+    - { name: backup_schedule_configuration, status: unsupported, reason: provider-gcp v3.2.0 has no namespaced MR for google_firestore_backup_schedule }
+    - { name: composite_index_configuration, field: compositeIndexConfiguration, status: supported, mrField: Index.spec.forProvider }
+    - { name: concurrency_mode, field: concurrencyMode, status: supported, mrField: Database.spec.forProvider.concurrencyMode }
+    - { name: database_edition, field: databaseEdition, status: supported, mrField: Database.spec.forProvider.databaseEdition }
+    - { name: database_id, status: unsupported, reason: spec.name }
+    - { name: database_type, field: databaseType, status: supported, mrField: Database.spec.forProvider.type }
+    - { name: delete_protection_state, field: deleteProtectionState, status: supported, mrField: "Database.spec.forProvider.deleteProtectionState (follows deletionPolicy; a contradicting value is rejected)" }
+    - { name: deletion_policy, status: unsupported, reason: "spec.deletionPolicy controls deletion (Retain orphans the database; Database.spec.forProvider.deletionPolicy is always DELETE)" }
+    - { name: field_configuration, field: fieldConfiguration, status: supported, mrField: "Field.spec.forProvider.{ttlConfig,indexConfig}" }
+    - { name: kms_key_name, field: kmsKeyName, status: supported, mrField: Database.spec.forProvider.cmekConfig.kmsKeyName }
+    - { name: location, field: location, status: supported, mrField: Database.spec.forProvider.locationId }
+    - { name: point_in_time_recovery_enablement, field: pointInTimeRecoveryEnablement, status: supported, mrField: Database.spec.forProvider.pointInTimeRecoveryEnablement }
+    - { name: project_id, status: unsupported, reason: "registry setting gcpProject (chart value gcp.project): XRs never pick a project" }

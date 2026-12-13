@@ -15,6 +15,9 @@ cross-cloud spec in your Helm chart, platform policy enforced underneath.
 | [Queue](xrds/queue/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
 | [Topic](xrds/topic/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
 | [Database](xrds/database/README.md) | aws (RDS, Aurora), gcp (Cloud SQL) | resource | README, USAGE, IAM, TROUBLESHOOTING |
+| [Registry](xrds/registry/README.md) | aws (ECR), gcp (Artifact Registry) | resource | README, USAGE, IAM, TROUBLESHOOTING |
+| [Certificate](xrds/certificate/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
+| [NoSqlTable](xrds/nosqltable/README.md) | aws, gcp | resource | README, USAGE, IAM, TROUBLESHOOTING |
 | [NetworkLookup](xrds/networklookup/README.md) | aws, gcp | data source | README, USAGE, IAM, TROUBLESHOOTING |
 | [KeyLookup](xrds/keylookup/README.md) | aws, gcp | data source | README, USAGE, IAM, TROUBLESHOOTING |
 | [Guardrail](xrds/guardrail/README.md) | — | platform policy (cluster-scoped) | README, USAGE, IAM, TROUBLESHOOTING |
@@ -46,6 +49,9 @@ The chart does **not** install them; copy and adapt.
 | [Queue](xrds/queue/examples/guardrail-baseline.yaml) | AWS encryption at rest (SQS-managed unless a key is set), no `allowAll` redrive into a dead-letter queue, no project-wide Pub/Sub grants from a queue (GCP), `deletionPolicy` Retain or Delete | a dead-letter queue after 5 deliveries, kept 14 days on AWS, `Retain` | [USAGE](xrds/queue/USAGE.md#baseline-guardrail) |
 | [Topic](xrds/topic/examples/guardrail-baseline.yaml) | SHA256 message signatures (AWS), no project-wide Pub/Sub grants from a topic (GCP), `deletionPolicy` Retain or Delete | AWS encryption at rest with `alias/aws/sns` unless a key is set, `Retain` | [USAGE](xrds/topic/USAGE.md#baseline-guardrail) |
 | [Database](xrds/database/examples/guardrail-baseline.yaml) | AWS encryption at rest, no public endpoint, automatic minor upgrades, tags copied to snapshots; GCP TLS-only connections; `deletionPolicy` Retain or Delete | 7 days of automated backups, `Retain` | [USAGE](xrds/database/USAGE.md#baseline-guardrail) |
+| [Registry](xrds/registry/examples/guardrail-baseline.yaml) | ECR scan on push, no ECR Public repositories, `deletionPolicy` Retain or Delete | immutable image tags on both clouds, `Retain` | [USAGE](xrds/registry/USAGE.md#baseline-guardrail) |
+| [Certificate](xrds/certificate/examples/guardrail-baseline.yaml) | DNS validation, certificate transparency logging on and no exportable certificates (AWS), no 1024-bit RSA keys, `deletionPolicy` Retain or Delete | ECDSA P-256 keys (AWS), `Retain` | [USAGE](xrds/certificate/USAGE.md#baseline-guardrail) |
+| [NoSqlTable](xrds/nosqltable/examples/guardrail-baseline.yaml) | point-in-time recovery on (both clouds), KMS encryption at rest (AWS), `deletionPolicy` Retain or Delete | on-demand capacity (AWS), `Retain` | [USAGE](xrds/nosqltable/USAGE.md#baseline-guardrail) |
 
 GCP Memcached has neither TLS nor auth, so the Cache baseline rejects it unless an
 exception ignores `transitEncryption` and `auth` and the cache sets both to `false`.
