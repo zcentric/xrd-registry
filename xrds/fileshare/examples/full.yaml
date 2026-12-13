@@ -1,0 +1,51 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: FileShare
+metadata:
+  name: media
+  namespace: default
+spec:
+  name: example-media
+  provider: aws
+  tags:
+    team: media
+  deletionPolicy: Delete
+  networkRef:
+    name: main
+    subnets: private
+  encryptionKey:
+    aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+  aws:
+    region: us-east-1
+    performanceMode: generalPurpose
+    throughputMode: elastic
+    lifecyclePolicy:
+      transitionToIa: AFTER_30_DAYS
+      transitionToPrimaryStorageClass: AFTER_1_ACCESS
+    protection:
+      replicationOverwrite: ENABLED
+    securityGroupDescription: NFS from the app subnets
+    securityGroupIngressRules:
+      vpc:
+        cidrIpv4: 10.0.0.0/16
+        description: NFS from the VPC
+    accessPoints:
+      uploads:
+        posixUser:
+          uid: 1000
+          gid: 1000
+        rootDirectory:
+          path: /uploads
+          creationInfo:
+            ownerUid: 1000
+            ownerGid: 1000
+            permissions: "0755"
+    policyStatements:
+      apps:
+        actions:
+        - elasticfilesystem:ClientMount
+        - elasticfilesystem:ClientWrite
+        principals:
+        - type: AWS
+          identifiers:
+          - arn:aws:iam::111122223333:role/media-app
+    enableBackupPolicy: true

@@ -120,6 +120,7 @@ UNSCOPED = {
     'RdsManagedSecret': 'RDS-managed master secrets carry RDS tags, not ours (scoped by the rds! name prefix)',
     'Route53ValidationRecords': 'Route53 records cannot be tagged and ChangeResourceRecordSets has no tag condition (scoped to CNAMEs named _*)',
     'PopulateNewTables': 'restore, S3 import and replica creation write items into a new table that has no tags yet',
+    'MountTargetNetworkInterfaces': "EFS creates/deletes/modifies the mount target ENI with the caller's EC2 permissions; the ENI carries no tags",
     'SubscriptionsUntaggable': 'SNS subscriptions cannot be tagged (creating one is scoped by its topic: sns:Subscribe)',
 }
 READ = ('Describe', 'Get', 'List')

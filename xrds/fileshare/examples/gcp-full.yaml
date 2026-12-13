@@ -1,0 +1,33 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: FileShare
+metadata:
+  name: media
+  namespace: default
+spec:
+  name: example-media
+  provider: gcp
+  tags:
+    team: media
+  deletionPolicy: Delete
+  networkRef:
+    name: main
+  encryptionKey:
+    gcp: projects/my-project/locations/us-central1/keyRings/platform/cryptoKeys/fileshares
+  gcp:
+    location: us-central1-a
+    tier: ZONAL
+    protocol: NFS_V4_1
+    capacityGb: 2560
+    shareName: media
+    description: Shared media for the render farm
+    connectMode: PRIVATE_SERVICE_ACCESS
+    nfsExportOptions:
+    - ipRanges:
+      - 10.0.0.0/16
+      accessMode: READ_WRITE
+      squashMode: ROOT_SQUASH
+      anonUid: 65534
+      anonGid: 65534
+    performanceConfig:
+      iopsPerTb:
+        maxIopsPerTb: 17000

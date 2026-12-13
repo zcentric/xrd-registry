@@ -22,6 +22,8 @@ xrds:
     enabled: true
   nosqltable:
     enabled: true
+  fileshare:
+    enabled: true
 
 # Read by compositions through the xrd-registry-settings ConfigMap.
 aws:

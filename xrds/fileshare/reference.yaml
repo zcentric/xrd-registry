@@ -1,0 +1,241 @@
+# What spec.aws / spec.gcp model. Every input of the reference appears once.
+# GCP has no registry-published Filestore module: spec.gcp models the provider resource google_filestore_instance
+# directly (every argument), with the defaults and outputs of GoogleCloudPlatform/terraform-google-cloud-filestore
+# v0.3.0 (GitHub only, not on the Terraform registry; it exposes a subset of the resource's arguments).
+clouds:
+  aws:
+    module: terraform-aws-modules/efs/aws
+    version: 2.2.1
+    variables:
+    - name: create
+      status: unsupported
+      reason: the XR existing is what creates the file system
+    - name: name
+      status: unsupported
+      reason: 'shared field: spec.name (the Name tag of the file system and the default security group name)'
+    - name: tags
+      status: unsupported
+      reason: 'shared field: spec.tags'
+    - name: region
+      field: region
+      status: supported
+      mrField: FileSystem.spec.forProvider.region (every MR)
+    - name: availability_zone_name
+      field: availabilityZoneName
+      status: supported
+      mrField: FileSystem.spec.forProvider.availabilityZoneName
+    - name: creation_token
+      field: creationToken
+      status: supported
+      mrField: FileSystem.spec.forProvider.creationToken
+    - name: performance_mode
+      field: performanceMode
+      status: supported
+      mrField: FileSystem.spec.forProvider.performanceMode
+    - name: encrypted
+      field: encrypted
+      status: supported
+      mrField: FileSystem.spec.forProvider.encrypted
+    - name: kms_key_arn
+      field: kmsKeyArn
+      status: supported
+      mrField: FileSystem.spec.forProvider.kmsKeyId
+    - name: provisioned_throughput_in_mibps
+      field: provisionedThroughputInMibps
+      status: supported
+      mrField: FileSystem.spec.forProvider.provisionedThroughputInMibps
+    - name: throughput_mode
+      field: throughputMode
+      status: supported
+      mrField: FileSystem.spec.forProvider.throughputMode
+    - name: lifecycle_policy
+      field: lifecyclePolicy
+      status: supported
+      mrField: FileSystem.spec.forProvider.lifecyclePolicy (one entry per set key)
+    - name: protection
+      field: protection
+      status: supported
+      mrField: FileSystem.spec.forProvider.protection
+    - name: attach_policy
+      field: attachPolicy
+      status: supported
+      mrField: FileSystemPolicy (created when true)
+    - name: bypass_policy_lockout_safety_check
+      field: bypassPolicyLockoutSafetyCheck
+      status: supported
+      mrField: FileSystemPolicy.spec.forProvider.bypassPolicyLockoutSafetyCheck
+    - name: source_policy_documents
+      field: sourcePolicyDocuments
+      status: supported
+      mrField: FileSystemPolicy.spec.forProvider.policy
+    - name: override_policy_documents
+      field: overridePolicyDocuments
+      status: supported
+      mrField: FileSystemPolicy.spec.forProvider.policy
+    - name: policy_statements
+      field: policyStatements
+      status: supported
+      mrField: FileSystemPolicy.spec.forProvider.policy
+    - name: deny_nonsecure_transport
+      field: denyNonsecureTransport
+      status: supported
+      mrField: FileSystemPolicy.spec.forProvider.policy (statement NonSecureTransport)
+    - name: deny_nonsecure_transport_via_mount_target
+      field: denyNonsecureTransportViaMountTarget
+      status: supported
+      mrField: FileSystemPolicy.spec.forProvider.policy (statement NonSecureTransportAccessedViaMountTarget)
+    - name: mount_targets
+      field: mountTargets
+      status: supported
+      mrField: MountTarget.spec.forProvider (one per entry; default from spec.networkRef)
+    - name: create_security_group
+      field: createSecurityGroup
+      status: supported
+      mrField: SecurityGroup (created when true and there are mount targets)
+    - name: security_group_name
+      field: securityGroupName
+      status: supported
+      mrField: SecurityGroup.spec.forProvider.name
+    - name: security_group_use_name_prefix
+      status: unsupported
+      reason: 'Crossplane needs a deterministic name: the group is named securityGroupName, default spec.name'
+    - name: security_group_description
+      field: securityGroupDescription
+      status: supported
+      mrField: SecurityGroup.spec.forProvider.description
+    - name: security_group_vpc_id
+      field: securityGroupVpcId
+      status: supported
+      mrField: SecurityGroup.spec.forProvider.vpcId (default from spec.networkRef)
+    - name: security_group_ingress_rules
+      field: securityGroupIngressRules
+      status: supported
+      mrField: SecurityGroupIngressRule.spec.forProvider (one per entry)
+    - name: security_group_egress_rules
+      field: securityGroupEgressRules
+      status: supported
+      mrField: SecurityGroupEgressRule.spec.forProvider (one per entry)
+    - name: access_points
+      field: accessPoints
+      status: supported
+      mrField: AccessPoint.spec.forProvider (one per entry)
+    - name: create_backup_policy
+      field: createBackupPolicy
+      status: supported
+      mrField: BackupPolicy (created when true)
+    - name: enable_backup_policy
+      field: enableBackupPolicy
+      status: supported
+      mrField: BackupPolicy.spec.forProvider.backupPolicy.status
+    - name: create_replication_configuration
+      field: createReplicationConfiguration
+      status: supported
+      mrField: ReplicationConfiguration (created when true)
+    - name: replication_configuration_destination
+      field: replicationConfigurationDestination
+      status: supported
+      mrField: ReplicationConfiguration.spec.forProvider.destination
+  gcp:
+    module: none (provider resource google_filestore_instance; defaults from GoogleCloudPlatform/terraform-google-cloud-filestore v0.3.0)
+    version: provider-gcp v3.2.0 (filestore.gcp.m.upbound.io)
+    variables:
+    - name: google_filestore_instance.name
+      status: unsupported
+      reason: 'shared field: spec.name'
+    - name: google_filestore_instance.project
+      status: unsupported
+      reason: the provider's project (registry setting gcpProject), like the AWS account
+    - name: google_filestore_instance.labels
+      status: unsupported
+      reason: 'shared field: spec.tags (org labels merged by the platform)'
+    - name: google_filestore_instance.zone
+      status: unsupported
+      reason: deprecated by the provider in favour of location
+    - name: google_filestore_instance.location
+      field: location
+      status: supported
+      mrField: Instance.spec.forProvider.location
+    - name: google_filestore_instance.tier
+      field: tier
+      status: supported
+      mrField: Instance.spec.forProvider.tier
+    - name: google_filestore_instance.protocol
+      field: protocol
+      status: supported
+      mrField: Instance.spec.forProvider.protocol
+    - name: google_filestore_instance.description
+      field: description
+      status: supported
+      mrField: Instance.spec.forProvider.description
+    - name: google_filestore_instance.kms_key_name
+      field: kmsKeyName
+      status: supported
+      mrField: Instance.spec.forProvider.kmsKeyName
+    - name: google_filestore_instance.tags
+      field: tags
+      status: supported
+      mrField: Instance.spec.forProvider.tags (Resource Manager tags, set at creation)
+    - name: google_filestore_instance.file_shares.capacity_gb
+      field: capacityGb
+      status: supported
+      mrField: Instance.spec.forProvider.fileShares.capacityGb
+    - name: google_filestore_instance.file_shares.name
+      field: shareName
+      status: supported
+      mrField: Instance.spec.forProvider.fileShares.name
+    - name: google_filestore_instance.file_shares.nfs_export_options
+      field: nfsExportOptions
+      status: supported
+      mrField: Instance.spec.forProvider.fileShares.nfsExportOptions
+    - name: google_filestore_instance.file_shares.source_backup
+      field: sourceBackup
+      status: supported
+      mrField: Instance.spec.forProvider.fileShares.sourceBackup
+    - name: google_filestore_instance.file_shares.source_backupdr_backup
+      field: sourceBackupdrBackup
+      status: supported
+      mrField: Instance.spec.forProvider.fileShares.sourceBackupdrBackup
+    - name: google_filestore_instance.networks.network
+      field: network
+      status: supported
+      mrField: Instance.spec.forProvider.networks[0].network (default from spec.networkRef)
+    - name: google_filestore_instance.networks.modes
+      field: networkModes
+      status: supported
+      mrField: Instance.spec.forProvider.networks[0].modes
+    - name: google_filestore_instance.networks.connect_mode
+      field: connectMode
+      status: supported
+      mrField: Instance.spec.forProvider.networks[0].connectMode
+    - name: google_filestore_instance.networks.reserved_ip_range
+      field: reservedIpRange
+      status: supported
+      mrField: Instance.spec.forProvider.networks[0].reservedIpRange
+    - name: google_filestore_instance.networks.psc_config
+      field: pscConfig
+      status: supported
+      mrField: Instance.spec.forProvider.networks[0].pscConfig
+    - name: google_filestore_instance.performance_config
+      field: performanceConfig
+      status: supported
+      mrField: Instance.spec.forProvider.performanceConfig
+    - name: google_filestore_instance.directory_services
+      field: directoryServices
+      status: supported
+      mrField: Instance.spec.forProvider.directoryServices
+    - name: google_filestore_instance.initial_replication
+      field: initialReplication
+      status: supported
+      mrField: Instance.spec.forProvider.initialReplication
+    - name: google_filestore_instance.desired_replica_state
+      field: desiredReplicaState
+      status: supported
+      mrField: Instance.spec.forProvider.desiredReplicaState
+    - name: google_filestore_instance.deletion_protection_enabled
+      field: deletionProtectionEnabled
+      status: supported
+      mrField: Instance.spec.forProvider.deletionProtectionEnabled (must agree with spec.deletionPolicy)
+    - name: google_filestore_instance.deletion_protection_reason
+      field: deletionProtectionReason
+      status: supported
+      mrField: Instance.spec.forProvider.deletionProtectionReason

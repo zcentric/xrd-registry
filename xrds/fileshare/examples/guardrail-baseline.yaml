@@ -1,0 +1,30 @@
+# Suggested baseline for FileShare. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: fileshare-baseline
+spec:
+  target:
+    kind: FileShare
+  locked:
+    # customer-managed keys for data at rest: uncomment with your keys (one region per Guardrail; scope it
+    # with namespaceSelector), or use encryptionKeyRef: { name: platform-key } for a KeyLookup per namespace.
+    # encryptionKey:
+    #   aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+    #   gcp: projects/my-project/locations/us-central1/keyRings/platform/cryptoKeys/fileshares
+    aws:
+      encrypted: true                         # encrypted at rest (the AWS-managed key unless a customer key is set)
+      attachPolicy: true                      # the file system policy below is always attached
+      denyNonsecureTransport: true            # TLS (mount -o tls) on every client connection
+      bypassPolicyLockoutSafetyCheck: false
+      createSecurityGroup: true               # mount targets get the XR's own security group
+    # GCP: Filestore is always encrypted at rest and has only private IPs; nothing to lock by default.
+  defaults:
+    aws:
+      createBackupPolicy: true                # daily AWS Backup of the file system
+      enableBackupPolicy: true
+  forbidden: {}
+  deletionPolicy:
+    allowed: [Retain, Delete]                 # Force is the same as Delete here; Retain keeps data on XR delete
+    default: Retain
+  exceptions: []

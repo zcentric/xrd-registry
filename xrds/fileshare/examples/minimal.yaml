@@ -1,0 +1,15 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: FileShare
+metadata:
+  name: shared
+  namespace: default
+spec:
+  name: example-shared
+  provider: aws
+  networkRef:
+    name: main                      # NetworkLookup: a mount target in each private subnet, security group in its VPC
+  aws:
+    region: us-east-1
+    securityGroupIngressRules:
+      vpc:
+        cidrIpv4: 10.0.0.0/16       # NFS (2049/tcp) from the VPC; the module opens nothing by default

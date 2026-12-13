@@ -1,0 +1,639 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: fileshares.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Namespaced
+  names:
+    kind: FileShare
+    plural: fileshares
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - name: NAME
+      type: string
+      jsonPath: .spec.name
+    - name: PROVIDER
+      type: string
+      jsonPath: .spec.provider
+    - name: MESSAGE
+      type: string
+      jsonPath: .status.message
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required:
+            - name
+            - provider
+            x-kubernetes-validations:
+            - rule: self.provider != 'aws' || has(self.aws)
+              message: spec.aws is required when provider is aws
+            - rule: self.provider != 'gcp' || has(self.gcp)
+              message: spec.gcp is required when provider is gcp
+            properties:
+              name:
+                type: string
+                description: Name given to every composed resource.
+                pattern: ^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$
+                maxLength: 63
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: name is immutable
+              provider:
+                type: string
+                description: Cloud to build in.
+                enum:
+                - aws
+                - gcp
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: provider is immutable
+              tags:
+                type: object
+                description: Tags (AWS) / labels (GCP). managed-by, xr-namespace and xr-name are set by the platform.
+                additionalProperties:
+                  type: string
+                x-kubernetes-validations:
+                - rule: '!(''managed-by'' in self) && !(''xr-namespace'' in self) && !(''xr-name'' in self)'
+                  message: managed-by, xr-namespace and xr-name are platform tags and cannot be set
+              writeConnectionSecretToRef:
+                type: object
+                description: 'Secret the composition writes for apps (keys in USAGE.md). Default name: fileshare-<metadata.name>.'
+                properties:
+                  name:
+                    type: string
+                    pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+              deletionPolicy:
+                type: string
+                description: 'Delete: removed with the XR. Retain (default): left in the cloud (GCP: deletion protection on;
+                  EFS has no deletion protection). Force: removed, same as Delete (nothing to bypass).'
+                enum:
+                - Delete
+                - Retain
+                - Force
+              networkRef:
+                type: object
+                required:
+                - name
+                description: 'A NetworkLookup in the same namespace. AWS: a mount target in each subnet of the chosen tier
+                  (explicit aws.mountTargets win) and the security group in its VPC; GCP: the instance joins its network (explicit
+                  gcp.network wins).'
+                properties:
+                  name:
+                    type: string
+                  subnets:
+                    type: string
+                    enum:
+                    - private
+                    - intra
+                    - database
+                    - public
+                    description: 'AWS subnet tier for the mount targets (one subnet per AZ). Default: private.'
+              encryptionKeyRef:
+                type: object
+                required:
+                - name
+                description: A KeyLookup in this namespace whose key fills encryptionKey.<cloud> (when set, the two must be
+                  the same key). The XR waits, keeping what exists, while the lookup isn't ready.
+                properties:
+                  name:
+                    type: string
+              encryptionKey:
+                type: object
+                description: 'Customer-managed key for data at rest, per cloud (the XR uses its own cloud''s entry), usually
+                  locked by a platform Guardrail. Keys are regional; a key in another region is rejected. AWS: aws.kmsKeyArn
+                  (and aws.encrypted: true); GCP: gcp.kmsKeyName.'
+                properties:
+                  aws:
+                    type: string
+                    description: 'KMS key ARN (arn:aws:kms:<region>:<account>:key/<id>): aws.kmsKeyArn.'
+                  gcp:
+                    type: string
+                    description: 'Cloud KMS key (projects/<p>/locations/<region>/keyRings/<ring>/cryptoKeys/<key>): gcp.kmsKeyName.'
+              aws:
+                type: object
+                properties:
+                  accessPoints:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        tags:
+                          type: object
+                          additionalProperties:
+                            type: string
+                          description: 'Default: {}.'
+                        posixUser:
+                          type: object
+                          properties:
+                            gid:
+                              type: number
+                            uid:
+                              type: number
+                            secondaryGids:
+                              type: array
+                              items:
+                                type: number
+                          required:
+                          - gid
+                          - uid
+                        rootDirectory:
+                          type: object
+                          properties:
+                            path:
+                              type: string
+                            creationInfo:
+                              type: object
+                              properties:
+                                ownerGid:
+                                  type: number
+                                ownerUid:
+                                  type: number
+                                permissions:
+                                  type: string
+                              required:
+                              - ownerGid
+                              - ownerUid
+                              - permissions
+                    description: 'A map of access point definitions to create (TF: access_points)'
+                  attachPolicy:
+                    type: boolean
+                    description: 'Determines whether a policy is attached to the file system Module default: true. (TF: attach_policy)'
+                  availabilityZoneName:
+                    type: string
+                    description: 'The AWS Availability Zone in which to create the file system. Used to create a file system
+                      that uses One Zone storage classes (TF: availability_zone_name)'
+                  bypassPolicyLockoutSafetyCheck:
+                    type: boolean
+                    description: 'A flag to indicate whether to bypass the `aws_efs_file_system_policy` lockout safety check.
+                      Defaults to `false` (TF: bypass_policy_lockout_safety_check)'
+                  createBackupPolicy:
+                    type: boolean
+                    description: 'Determines whether a backup policy is created Module default: true. (TF: create_backup_policy)'
+                  createReplicationConfiguration:
+                    type: boolean
+                    description: 'Determines whether a replication configuration is created Module default: false. (TF: create_replication_configuration)'
+                  createSecurityGroup:
+                    type: boolean
+                    description: 'Determines whether a security group is created Module default: true. (TF: create_security_group)'
+                  creationToken:
+                    type: string
+                    description: 'A unique name (a maximum of 64 characters are allowed) used as reference when creating the
+                      Elastic File System to ensure idempotent file system creation. By default generated by Terraform (TF:
+                      creation_token)'
+                  denyNonsecureTransport:
+                    type: boolean
+                    description: 'Determines whether `aws:SecureTransport` is required when connecting to elastic file system
+                      Module default: true. (TF: deny_nonsecure_transport)'
+                  denyNonsecureTransportViaMountTarget:
+                    type: boolean
+                    description: 'Determines whether to use the common policy option for denying nonsecure transport which
+                      allows all AWS principals when accessed via EFS mounted target Module default: true. (TF: deny_nonsecure_transport_via_mount_target)'
+                  enableBackupPolicy:
+                    type: boolean
+                    description: 'Determines whether a backup policy is `ENABLED` or `DISABLED` Module default: true. (TF:
+                      enable_backup_policy)'
+                  encrypted:
+                    type: boolean
+                    description: 'If `true`, the disk will be encrypted Module default: true. (TF: encrypted)'
+                  kmsKeyArn:
+                    type: string
+                    description: 'The ARN for the KMS encryption key. When specifying `kms_key_arn`, encrypted needs to be
+                      set to `true` (TF: kms_key_arn)'
+                  lifecyclePolicy:
+                    type: object
+                    properties:
+                      transitionToIa:
+                        type: string
+                      transitionToArchive:
+                        type: string
+                      transitionToPrimaryStorageClass:
+                        type: string
+                    description: 'A file system [lifecycle policy](https://docs.aws.amazon.com/efs/latest/ug/API_LifecyclePolicy.html)
+                      object (TF: lifecycle_policy)'
+                  mountTargets:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        ipAddress:
+                          type: string
+                        ipAddressType:
+                          type: string
+                        ipv6Address:
+                          type: string
+                        region:
+                          type: string
+                        securityGroups:
+                          type: array
+                          items:
+                            type: string
+                          description: 'Default: [].'
+                        subnetId:
+                          type: string
+                      required:
+                      - subnetId
+                    description: 'A map of mount target definitions to create (TF: mount_targets)'
+                  overridePolicyDocuments:
+                    type: array
+                    items:
+                      type: string
+                    description: 'List of IAM policy documents that are merged together into the exported document. In merging,
+                      statements with non-blank `sid`s will override statements with the same `sid` (TF: override_policy_documents)'
+                  performanceMode:
+                    type: string
+                    description: 'The file system performance mode. Can be either `generalPurpose` or `maxIO`. Default is
+                      `generalPurpose` (TF: performance_mode)'
+                  policyStatements:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        sid:
+                          type: string
+                        actions:
+                          type: array
+                          items:
+                            type: string
+                        notActions:
+                          type: array
+                          items:
+                            type: string
+                        effect:
+                          type: string
+                        resources:
+                          type: array
+                          items:
+                            type: string
+                        notResources:
+                          type: array
+                          items:
+                            type: string
+                        principals:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              type:
+                                type: string
+                              identifiers:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                            - type
+                            - identifiers
+                        notPrincipals:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              type:
+                                type: string
+                              identifiers:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                            - type
+                            - identifiers
+                        conditions:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              test:
+                                type: string
+                              values:
+                                type: array
+                                items:
+                                  type: string
+                              variable:
+                                type: string
+                            required:
+                            - test
+                            - values
+                            - variable
+                        condition:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              test:
+                                type: string
+                              values:
+                                type: array
+                                items:
+                                  type: string
+                              variable:
+                                type: string
+                            required:
+                            - test
+                            - values
+                            - variable
+                    description: 'A list of IAM policy [statements](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document#statement)
+                      for custom permission usage (TF: policy_statements)'
+                  protection:
+                    type: object
+                    properties:
+                      replicationOverwrite:
+                        type: string
+                    description: 'A map of file protection configurations (TF: protection)'
+                  provisionedThroughputInMibps:
+                    type: number
+                    description: 'The throughput, measured in MiB/s, that you want to provision for the file system. Only
+                      applicable with `throughput_mode` set to `provisioned` (TF: provisioned_throughput_in_mibps)'
+                  region:
+                    type: string
+                    description: 'Region where this resource will be managed. Defaults to the Region set in the provider configuration
+                      (TF: region)'
+                  replicationConfigurationDestination:
+                    type: object
+                    properties:
+                      availabilityZoneName:
+                        type: string
+                      fileSystemId:
+                        type: string
+                      kmsKeyId:
+                        type: string
+                      region:
+                        type: string
+                    description: 'A destination configuration block (TF: replication_configuration_destination)'
+                  securityGroupDescription:
+                    type: string
+                    description: 'Security group description. Defaults to Managed by Terraform (TF: security_group_description)'
+                  securityGroupEgressRules:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        cidrIpv4:
+                          type: string
+                        cidrIpv6:
+                          type: string
+                        description:
+                          type: string
+                        fromPort:
+                          type: number
+                          description: 'Default: 2049.'
+                        ipProtocol:
+                          type: string
+                          description: 'Default: "tcp".'
+                        prefixListId:
+                          type: string
+                        referencedSecurityGroupId:
+                          type: string
+                        region:
+                          type: string
+                        tags:
+                          type: object
+                          additionalProperties:
+                            type: string
+                          description: 'Default: {}.'
+                        toPort:
+                          type: number
+                          description: 'Default: 2049.'
+                    description: 'Map of security group egress rules to add to the security group created (TF: security_group_egress_rules)'
+                  securityGroupIngressRules:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        cidrIpv4:
+                          type: string
+                        cidrIpv6:
+                          type: string
+                        description:
+                          type: string
+                        fromPort:
+                          type: number
+                          description: 'Default: 2049.'
+                        ipProtocol:
+                          type: string
+                          description: 'Default: "tcp".'
+                        prefixListId:
+                          type: string
+                        referencedSecurityGroupId:
+                          type: string
+                        region:
+                          type: string
+                        tags:
+                          type: object
+                          additionalProperties:
+                            type: string
+                          description: 'Default: {}.'
+                        toPort:
+                          type: number
+                          description: 'Default: 2049.'
+                    description: 'Map of security group ingress rules to add to the security group created (TF: security_group_ingress_rules)'
+                  securityGroupName:
+                    type: string
+                    description: 'Name to assign to the security group. If omitted, Terraform will assign a random, unique
+                      name (TF: security_group_name)'
+                  securityGroupVpcId:
+                    type: string
+                    description: 'The VPC ID where the security group will be created (TF: security_group_vpc_id)'
+                  sourcePolicyDocuments:
+                    type: array
+                    items:
+                      type: string
+                    description: 'List of IAM policy documents that are merged together into the exported document. Statements
+                      must have unique `sid`s (TF: source_policy_documents)'
+                  throughputMode:
+                    type: string
+                    description: 'Throughput mode for the file system. Defaults to `bursting`. Valid values: `bursting`, `elastic`,
+                      and `provisioned`. When using `provisioned`, also set `provisioned_throughput_in_mibps` (TF: throughput_mode)'
+                required:
+                - region
+                description: Everything terraform-aws-modules/efs/aws 2.2.1 accepts (see reference.yaml). Module defaults
+                  apply to unset fields.
+              gcp:
+                type: object
+                properties:
+                  capacityGb:
+                    type: number
+                    description: 'File share capacity in GiB. BASIC_HDD 1-63.9 TiB, BASIC_SSD 2.5-63.9 TiB, ZONAL/REGIONAL
+                      1-9.75 TiB in 256 GiB steps or 10-100 TiB in 2.5 TiB steps, ENTERPRISE 1-10 TiB in 256 GiB steps. Module
+                      default: 1024. (TF: google_filestore_instance.file_shares.capacity_gb)'
+                  connectMode:
+                    type: string
+                    description: 'How the instance connects to the network: DIRECT_PEERING, PRIVATE_SERVICE_ACCESS or PRIVATE_SERVICE_CONNECT.
+                      Module default: "DIRECT_PEERING". (TF: google_filestore_instance.networks.connect_mode)'
+                  deletionProtectionEnabled:
+                    type: boolean
+                    description: 'Whether the instance is protected against deletion. Set by spec.deletionPolicy (Retain:
+                      on); a contradicting value is rejected. (TF: google_filestore_instance.deletion_protection_enabled)'
+                  deletionProtectionReason:
+                    type: string
+                    description: 'Why deletion protection is on. (TF: google_filestore_instance.deletion_protection_reason)'
+                  description:
+                    type: string
+                    description: 'A description of the instance. (TF: google_filestore_instance.description)'
+                  desiredReplicaState:
+                    type: string
+                    description: 'Desired state of a replica: READY, or PAUSED to pause replication. (TF: google_filestore_instance.desired_replica_state)'
+                  directoryServices:
+                    type: object
+                    properties:
+                      ldap:
+                        type: object
+                        properties:
+                          domain:
+                            type: string
+                          servers:
+                            type: array
+                            items:
+                              type: string
+                          groupsOu:
+                            type: string
+                          usersOu:
+                            type: string
+                        required:
+                        - domain
+                        - servers
+                    description: 'LDAP directory services for NFSv4.1 user/group lookups. (TF: google_filestore_instance.directory_services)'
+                  initialReplication:
+                    type: object
+                    properties:
+                      role:
+                        type: string
+                      replicas:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            peerInstance:
+                              type: string
+                          required:
+                          - peerInstance
+                    description: 'Replication of this instance to a peer instance (role STANDBY, replicas[].peerInstance).
+                      (TF: google_filestore_instance.initial_replication)'
+                  kmsKeyName:
+                    type: string
+                    description: 'KMS key name used for data encryption (customer-managed key). (TF: google_filestore_instance.kms_key_name)'
+                  location:
+                    type: string
+                    description: 'The zone (BASIC_HDD, BASIC_SSD, ZONAL) or region (REGIONAL, ENTERPRISE) of the instance,
+                      e.g. us-central1-a or us-central1. (TF: google_filestore_instance.location)'
+                  network:
+                    type: string
+                    description: 'The VPC network the instance is connected to (name, or projects/{p}/global/networks/{n}
+                      for Shared VPC). Module default: "default". (TF: google_filestore_instance.networks.network)'
+                  networkModes:
+                    type: array
+                    items:
+                      type: string
+                    description: 'IP versions the instance has addresses for: MODE_IPV4, MODE_IPV6, ADDRESS_MODE_UNSPECIFIED.
+                      Module default: ["MODE_IPV4"]. (TF: google_filestore_instance.networks.modes)'
+                  nfsExportOptions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        ipRanges:
+                          type: array
+                          items:
+                            type: string
+                        accessMode:
+                          type: string
+                        squashMode:
+                          type: string
+                        anonUid:
+                          type: number
+                        anonGid:
+                          type: number
+                        network:
+                          type: string
+                    description: 'NFS export options (up to 10): which client IP ranges may mount, READ_ONLY / READ_WRITE,
+                      NO_ROOT_SQUASH / ROOT_SQUASH, the anonymous uid/gid. (TF: google_filestore_instance.file_shares.nfs_export_options)'
+                  performanceConfig:
+                    type: object
+                    properties:
+                      fixedIops:
+                        type: object
+                        properties:
+                          maxIops:
+                            type: number
+                      iopsPerTb:
+                        type: object
+                        properties:
+                          maxIopsPerTb:
+                            type: number
+                    description: 'Custom performance (ZONAL, REGIONAL, ENTERPRISE): a fixed IOPS limit, or IOPS per TiB of
+                      capacity. (TF: google_filestore_instance.performance_config)'
+                  protocol:
+                    type: string
+                    description: 'File sharing protocol: NFS_V3 or NFS_V4_1 (NFSv4.1 on ZONAL, REGIONAL and ENTERPRISE). Module
+                      default: "NFS_V3". (TF: google_filestore_instance.protocol)'
+                  pscConfig:
+                    type: object
+                    properties:
+                      endpointProject:
+                        type: string
+                    description: 'Private Service Connect configuration (connectMode PRIVATE_SERVICE_CONNECT). (TF: google_filestore_instance.networks.psc_config)'
+                  reservedIpRange:
+                    type: string
+                    description: 'A /29 (BASIC) or /26 (other tiers) CIDR, or the name of an allocated range (PRIVATE_SERVICE_ACCESS),
+                      for the instance IPs. (TF: google_filestore_instance.networks.reserved_ip_range)'
+                  shareName:
+                    type: string
+                    description: 'The name of the file share: [a-z][a-z0-9_]*, 1-16 characters for BASIC tiers, 1-63 for the
+                      others. Part of the mount path. Module default: "vol1". (TF: google_filestore_instance.file_shares.name)'
+                  sourceBackup:
+                    type: string
+                    description: 'The backup the file share is restored from (projects/{p}/locations/{region}/backups/{backup}).
+                      (TF: google_filestore_instance.file_shares.source_backup)'
+                  sourceBackupdrBackup:
+                    type: string
+                    description: 'The Backup and DR backup the file share is restored from. (TF: google_filestore_instance.file_shares.source_backupdr_backup)'
+                  tags:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: 'Resource Manager tags bound to the instance at creation, "tagKeys/{id}" = "tagValues/{id}".
+                      Not spec.tags (those become labels). (TF: google_filestore_instance.tags)'
+                  tier:
+                    type: string
+                    description: 'The service tier: BASIC_HDD, BASIC_SSD, ZONAL, REGIONAL or ENTERPRISE (also the legacy STANDARD,
+                      PREMIUM, HIGH_SCALE_SSD). Changing it replaces the instance. Module default: "REGIONAL". (TF: google_filestore_instance.tier)'
+                required:
+                - location
+                description: Every argument of google_filestore_instance (see reference.yaml); defaults from GoogleCloudPlatform/terraform-google-cloud-filestore
+                  0.3.0 apply to unset fields.
+          status:
+            type: object
+            properties:
+              message:
+                type: string
+              endpoint:
+                type: object
+                description: 'Where pods mount the share: NFS server address and export path.'
+                properties:
+                  address:
+                    type: string
+                  path:
+                    type: string
+              aws:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: The reference module's outputs (aws).
+              gcp:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: The reference module's outputs (gcp).
+              guardrails:
+                type: object
+                description: Guardrails applied and exceptions used (audit).
+                x-kubernetes-preserve-unknown-fields: true

@@ -1,0 +1,12 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: FileShare
+metadata:
+  name: shared
+  namespace: default
+spec:
+  name: example-shared
+  provider: gcp
+  networkRef:
+    name: main                      # NetworkLookup (provider: gcp): the instance joins its network
+  gcp:
+    location: us-central1           # REGIONAL tier (default), 1 TiB share vol1
