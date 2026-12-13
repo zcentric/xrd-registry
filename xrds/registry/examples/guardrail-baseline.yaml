@@ -1,0 +1,30 @@
+# Suggested baseline for Registry. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: registry-baseline
+spec:
+  target:
+    kind: Registry
+  locked:
+    # customer-managed keys for images at rest: uncomment with your keys (one region per Guardrail; scope it with
+    # namespaceSelector). Each repository uses its own cloud's entry. Set at creation: neither cloud re-keys a repository.
+    # encryptionKey:
+    #   aws: arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+    #   gcp: projects/my-project/locations/us-central1/keyRings/platform/cryptoKeys/registries
+    # Or, for every region at once: each repository uses its namespace's KeyLookup named platform-key.
+    # encryptionKeyRef: { name: platform-key }
+    aws:
+      # every pushed image is scanned for known vulnerabilities
+      repositoryImageScanOnPush: true
+  defaults:
+    # a pushed tag always names the same image (deploys by tag can't be swapped underneath); teams that need a
+    # moving tag set immutableTags: false or an *_WITH_EXCLUSION mutability on AWS
+    immutableTags: true
+  forbidden:
+    # ECR Public repositories are readable by anyone on the internet
+    aws.repositoryType: [public]
+  deletionPolicy:
+    allowed: [Retain, Delete]
+    default: Retain
+  exceptions: []

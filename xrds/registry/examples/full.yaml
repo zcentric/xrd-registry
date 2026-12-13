@@ -1,0 +1,30 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Registry
+metadata:
+  name: api
+  namespace: default
+spec:
+  name: example-api
+  provider: aws
+  tags: { team: a }
+  deletionPolicy: Delete
+  immutableTags: true                   # aws.repositoryImageTagMutability IMMUTABLE
+  writeConnectionSecretToRef: { name: api-registry }
+  aws:
+    region: us-east-1
+    repositoryEncryptionType: KMS        # AWS-managed aws/ecr key (spec.encryptionKey.aws for a customer key)
+    repositoryImageScanOnPush: true
+    repositoryReadAccessArns:
+    - arn:aws:iam::111122223333:role/eks-nodes
+    repositoryReadWriteAccessArns:
+    - arn:aws:iam::111122223333:role/ci-publisher
+    repositoryPolicyStatements:
+      crossAccountPull:
+        sid: CrossAccountPull
+        actions: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+        principals:
+        - { type: AWS, identifiers: ['arn:aws:iam::444455556666:root'] }
+    repositoryLifecyclePolicy: |
+      {"rules": [{"rulePriority": 1, "description": "Keep last 30 images",
+                  "selection": {"tagStatus": "tagged", "tagPrefixList": ["v"], "countType": "imageCountMoreThan", "countNumber": 30},
+                  "action": {"type": "expire"}}]}

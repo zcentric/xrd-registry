@@ -1,0 +1,139 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Read",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:DescribeRepositories",
+        "ecr:GetLifecyclePolicy",
+        "ecr:GetRepositoryPolicy",
+        "ecr:ListTagsForResource",
+        "ecr-public:DescribeRepositories",
+        "ecr-public:GetRepositoryCatalogData",
+        "ecr-public:GetRepositoryPolicy",
+        "ecr-public:ListTagsForResource"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "RepositoryCreateOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:CreateRepository",
+        "ecr:TagResource"
+      ],
+      "Resource": "arn:aws:ecr:*:*:repository/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "RepositoryManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:DeleteLifecyclePolicy",
+        "ecr:DeleteRepository",
+        "ecr:DeleteRepositoryPolicy",
+        "ecr:PutImageScanningConfiguration",
+        "ecr:PutImageTagMutability",
+        "ecr:PutLifecyclePolicy",
+        "ecr:SetRepositoryPolicy",
+        "ecr:TagResource",
+        "ecr:UntagResource"
+      ],
+      "Resource": "arn:aws:ecr:*:*:repository/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "PublicRepositoryCreateOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "ecr-public:CreateRepository",
+        "ecr-public:TagResource"
+      ],
+      "Resource": "arn:aws:ecr-public::*:repository/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "PublicRepositoryManageOnlyTagged",
+      "Effect": "Allow",
+      "Action": [
+        "ecr-public:DeleteRepository",
+        "ecr-public:DeleteRepositoryPolicy",
+        "ecr-public:PutRepositoryCatalogData",
+        "ecr-public:SetRepositoryPolicy",
+        "ecr-public:TagResource",
+        "ecr-public:UntagResource"
+      ],
+      "Resource": "arn:aws:ecr-public::*:repository/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "KeepManagedByTag",
+      "Effect": "Deny",
+      "Action": [
+        "ecr:UntagResource",
+        "ecr-public:UntagResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "managed-by"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "NoOtherManagedByValue",
+      "Effect": "Deny",
+      "Action": [
+        "ecr:CreateRepository",
+        "ecr:TagResource",
+        "ecr-public:CreateRepository",
+        "ecr-public:TagResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        },
+        "Null": {
+          "aws:RequestTag/managed-by": "false"
+        }
+      }
+    },
+    {
+      "Sid": "NoClaimingOthers",
+      "Effect": "Deny",
+      "Action": [
+        "ecr:TagResource",
+        "ecr-public:TagResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        },
+        "Null": {
+          "aws:ResourceTag/managed-by": "false"
+        }
+      }
+    }
+  ]
+}

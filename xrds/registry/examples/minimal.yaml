@@ -1,0 +1,10 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Registry
+metadata:
+  name: images
+  namespace: default
+spec:
+  name: example-images
+  provider: aws
+  aws:
+    region: us-east-1

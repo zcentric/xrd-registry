@@ -1,0 +1,182 @@
+# Every input of each reference module appears exactly once. See AGENTS.md "reference.yaml".
+# A Registry is one container image repository. Registry-wide settings (one per account/project and region) are not
+# modelled: two Registry XRs would overwrite each other's. They belong in a platform-owned XRD.
+clouds:
+  aws:
+    module: terraform-aws-modules/ecr/aws
+    version: 3.2.1
+    variables:
+    - name: attach_repository_policy
+      field: attachRepositoryPolicy
+      status: supported
+      mrField: RepositoryPolicy (private repositories)
+    - name: create
+      status: unsupported
+      reason: XR existence controls creation
+    - name: create_lifecycle_policy
+      field: createLifecyclePolicy
+      status: supported
+      mrField: LifecyclePolicy (only when repositoryLifecyclePolicy is set)
+    - name: create_registry_policy
+      status: unsupported
+      reason: 'registry-wide: one registry policy per account and region, not per repository'
+    - name: create_registry_replication_configuration
+      status: unsupported
+      reason: 'registry-wide: one replication configuration per account and region, not per repository'
+    - name: create_repository
+      status: unsupported
+      reason: XR existence controls creation
+    - name: create_repository_policy
+      field: createRepositoryPolicy
+      status: supported
+      mrField: RepositoryPolicy.spec.forProvider.policy (module policy document)
+    - name: manage_registry_scanning_configuration
+      status: unsupported
+      reason: 'registry-wide: one scanning configuration per account and region, not per repository'
+    - name: public_repository_catalog_data
+      field: publicRepositoryCatalogData
+      status: supported
+      mrField: ecrpublic Repository.spec.forProvider.catalogData
+    - name: region
+      field: region
+      status: supported
+      mrField: Repository.spec.forProvider.region (every MR)
+    - name: registry_policy
+      status: unsupported
+      reason: 'registry-wide: one registry policy per account and region, not per repository'
+    - name: registry_pull_through_cache_rules
+      status: unsupported
+      reason: 'registry-wide: a rule creates other repositories on demand (not owned by this XR, untaggable)'
+    - name: registry_replication_rules
+      status: unsupported
+      reason: 'registry-wide: one replication configuration per account and region, not per repository'
+    - name: registry_scan_rules
+      status: unsupported
+      reason: 'registry-wide: one scanning configuration per account and region, not per repository'
+    - name: registry_scan_type
+      status: unsupported
+      reason: 'registry-wide: one scanning configuration per account and region, not per repository'
+    - name: repository_encryption_type
+      field: repositoryEncryptionType
+      status: supported
+      mrField: Repository.spec.forProvider.encryptionConfiguration[0].encryptionType
+    - name: repository_force_delete
+      status: unsupported
+      reason: 'shared field: spec.deletionPolicy Force sets forceDelete'
+    - name: repository_image_scan_on_push
+      field: repositoryImageScanOnPush
+      status: supported
+      mrField: Repository.spec.forProvider.imageScanningConfiguration.scanOnPush
+    - name: repository_image_tag_mutability
+      field: repositoryImageTagMutability
+      status: supported
+      mrField: Repository.spec.forProvider.imageTagMutability
+    - name: repository_image_tag_mutability_exclusion_filter
+      field: repositoryImageTagMutabilityExclusionFilter
+      status: supported
+      mrField: Repository.spec.forProvider.imageTagMutabilityExclusionFilter
+    - name: repository_kms_key
+      field: repositoryKmsKey
+      status: supported
+      mrField: Repository.spec.forProvider.encryptionConfiguration[0].kmsKey
+    - name: repository_lambda_read_access_arns
+      field: repositoryLambdaReadAccessArns
+      status: supported
+      mrField: RepositoryPolicy.spec.forProvider.policy (PrivateLambdaReadOnly)
+    - name: repository_lifecycle_policy
+      field: repositoryLifecyclePolicy
+      status: supported
+      mrField: LifecyclePolicy.spec.forProvider.policy
+    - name: repository_name
+      status: unsupported
+      reason: spec.name names the repository
+    - name: repository_policy
+      field: repositoryPolicy
+      status: supported
+      mrField: RepositoryPolicy.spec.forProvider.policy (createRepositoryPolicy false)
+    - name: repository_policy_statements
+      field: repositoryPolicyStatements
+      status: supported
+      mrField: RepositoryPolicy.spec.forProvider.policy
+    - name: repository_read_access_arns
+      field: repositoryReadAccessArns
+      status: supported
+      mrField: RepositoryPolicy.spec.forProvider.policy (PrivateReadOnly / PublicReadOnly)
+    - name: repository_read_write_access_arns
+      field: repositoryReadWriteAccessArns
+      status: supported
+      mrField: RepositoryPolicy.spec.forProvider.policy (ReadWrite)
+    - name: repository_type
+      field: repositoryType
+      status: supported
+      mrField: ecr Repository (private) or ecrpublic Repository (public)
+    - name: tags
+      status: unsupported
+      reason: spec.tags (org tags added by the platform)
+  gcp:
+    module: GoogleCloudPlatform/artifact-registry/google
+    version: 0.9.0
+    variables:
+    - name: cleanup_policies
+      field: cleanupPolicies
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.cleanupPolicies (map key -> id)
+    - name: cleanup_policy_dry_run
+      field: cleanupPolicyDryRun
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.cleanupPolicyDryRun
+    - name: description
+      field: description
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.description
+    - name: docker_config
+      field: dockerConfig
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.dockerConfig
+    - name: enable_vpcsc_policy
+      status: unsupported
+      reason: provider-gcp-artifact v3.2.0 has no VPCSCConfig MR (and it is per project and location, not per repository)
+    - name: format
+      field: format
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.format
+    - name: kms_key_name
+      field: kmsKeyName
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.kmsKeyName
+    - name: labels
+      status: unsupported
+      reason: spec.tags (org labels added by the platform)
+    - name: location
+      field: location
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.location (every MR)
+    - name: maven_config
+      field: mavenConfig
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.mavenConfig
+    - name: members
+      field: members
+      status: supported
+      mrField: RegistryRepositoryIAMMember (readers -> roles/artifactregistry.reader, writers -> roles/artifactregistry.writer)
+    - name: mode
+      field: mode
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.mode
+    - name: project_id
+      status: unsupported
+      reason: the provider's project (setting gcpProject), like the AWS account
+    - name: remote_repository_config
+      field: remoteRepositoryConfig
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.remoteRepositoryConfig
+    - name: repository_id
+      status: unsupported
+      reason: spec.name names the repository
+    - name: virtual_repository_config
+      field: virtualRepositoryConfig
+      status: supported
+      mrField: RegistryRepository.spec.forProvider.virtualRepositoryConfig
+    - name: vpcsc_policy
+      status: unsupported
+      reason: provider-gcp-artifact v3.2.0 has no VPCSCConfig MR (and it is per project and location, not per repository)

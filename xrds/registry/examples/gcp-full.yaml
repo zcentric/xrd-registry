@@ -1,0 +1,25 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Registry
+metadata:
+  name: api
+  namespace: default
+spec:
+  name: example-api
+  provider: gcp
+  tags: { team: a }
+  deletionPolicy: Delete
+  immutableTags: true                   # gcp.dockerConfig.immutableTags
+  gcp:
+    location: us-central1
+    format: DOCKER
+    description: API service images
+    members:
+      readers: ['serviceAccount:gke-nodes@my-project.iam.gserviceaccount.com']
+      writers: ['serviceAccount:ci-publisher@my-project.iam.gserviceaccount.com']
+    cleanupPolicies:
+      keep-recent:
+        action: KEEP
+        mostRecentVersions: { keepCount: 30 }
+      delete-untagged:
+        action: DELETE
+        condition: { tagState: UNTAGGED, olderThan: 604800s }

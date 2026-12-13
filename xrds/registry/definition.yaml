@@ -1,0 +1,533 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: registries.platform.zcentric.com
+spec:
+  group: platform.zcentric.com
+  scope: Namespaced
+  names:
+    kind: Registry
+    plural: registries
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - name: NAME
+      type: string
+      jsonPath: .spec.name
+    - name: PROVIDER
+      type: string
+      jsonPath: .spec.provider
+    - name: MESSAGE
+      type: string
+      jsonPath: .status.message
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            required:
+            - name
+            - provider
+            x-kubernetes-validations:
+            - rule: self.provider != 'aws' || has(self.aws)
+              message: spec.aws is required when provider is aws
+            - rule: self.provider != 'gcp' || has(self.gcp)
+              message: spec.gcp is required when provider is gcp
+            properties:
+              name:
+                type: string
+                description: Name given to every composed resource.
+                pattern: ^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$
+                maxLength: 63
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: name is immutable
+              provider:
+                type: string
+                description: Cloud to build in.
+                enum:
+                - aws
+                - gcp
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: provider is immutable
+              tags:
+                type: object
+                description: Tags (AWS) / labels (GCP). managed-by, xr-namespace and xr-name are set by the platform.
+                additionalProperties:
+                  type: string
+                x-kubernetes-validations:
+                - rule: '!(''managed-by'' in self) && !(''xr-namespace'' in self) && !(''xr-name'' in self)'
+                  message: managed-by, xr-namespace and xr-name are platform tags and cannot be set
+              writeConnectionSecretToRef:
+                type: object
+                description: 'Secret the composition writes for apps (keys in USAGE.md). Default name: registry-<metadata.name>.'
+                properties:
+                  name:
+                    type: string
+                    pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+              deletionPolicy:
+                type: string
+                description: 'Delete: removed with the XR (AWS refuses while images remain; GCP deletes the images). Retain (default):
+                  left in the cloud. Force: removed with its images (AWS forceDelete).'
+                enum:
+                - Delete
+                - Retain
+                - Force
+              immutableTags:
+                type: boolean
+                description: 'Image tags can''t be overwritten once pushed. AWS: aws.repositoryImageTagMutability IMMUTABLE / MUTABLE
+                  (module default IMMUTABLE); GCP: gcp.dockerConfig.immutableTags (default false, DOCKER only). A cloud field you set
+                  wins (e.g. IMMUTABLE_WITH_EXCLUSION).'
+              encryptionKeyRef:
+                type: object
+                required:
+                - name
+                description: A KeyLookup in this namespace whose key fills encryptionKey.<cloud> (when set, the two must be the same
+                  key). The XR waits, keeping what exists, while the lookup isn't ready.
+                properties:
+                  name:
+                    type: string
+              encryptionKey:
+                type: object
+                description: 'Customer-managed key for images at rest, per cloud (the XR uses its own cloud''s entry), usually locked
+                  by a platform Guardrail. Keys are regional; a key in another region/location is rejected. AWS: aws.repositoryEncryptionType
+                  KMS + aws.repositoryKmsKey; GCP: gcp.kmsKeyName. Set at creation: neither cloud changes the key of an existing repository.'
+                properties:
+                  aws:
+                    type: string
+                    description: 'KMS key ARN (arn:aws:kms:<region>:<account>:key/<id>): aws.repositoryKmsKey.'
+                  gcp:
+                    type: string
+                    description: 'Cloud KMS key (projects/<p>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>): gcp.kmsKeyName.'
+              aws:
+                type: object
+                properties:
+                  attachRepositoryPolicy:
+                    type: boolean
+                    description: 'Determines whether a repository policy will be attached to the repository Module default: true. (TF:
+                      attach_repository_policy)'
+                  createLifecyclePolicy:
+                    type: boolean
+                    description: 'Determines whether a lifecycle policy will be created Module default: true. (TF: create_lifecycle_policy)'
+                  createRepositoryPolicy:
+                    type: boolean
+                    description: 'Determines whether a repository policy will be created Module default: true. (TF: create_repository_policy)'
+                  publicRepositoryCatalogData:
+                    type: object
+                    properties:
+                      aboutText:
+                        type: string
+                      architectures:
+                        type: array
+                        items:
+                          type: string
+                      description:
+                        type: string
+                      logoImageBlob:
+                        type: string
+                      operatingSystems:
+                        type: array
+                        items:
+                          type: string
+                      usageText:
+                        type: string
+                    description: 'Catalog data configuration for the repository (TF: public_repository_catalog_data)'
+                  region:
+                    type: string
+                    description: 'Region where this resource will be managed. Defaults to the Region set in the provider configuration.
+                      (TF: region)'
+                    x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: region is immutable (a repository lives in one region)
+                  repositoryEncryptionType:
+                    type: string
+                    description: 'The encryption type for the repository. Must be one of: `KMS` or `AES256`. Defaults to `AES256` (TF:
+                      repository_encryption_type)'
+                  repositoryImageScanOnPush:
+                    type: boolean
+                    description: 'Indicates whether images are scanned after being pushed to the repository (`true`) or not scanned
+                      (`false`) Module default: true. (TF: repository_image_scan_on_push)'
+                  repositoryImageTagMutability:
+                    type: string
+                    description: 'The tag mutability setting for the repository. Must be one of: `MUTABLE`, `MUTABLE_WITH_EXCLUSION`,
+                      `IMMUTABLE`, or `IMMUTABLE_WITH_EXCLUSION`. Defaults to `IMMUTABLE` Module default: "IMMUTABLE". (TF: repository_image_tag_mutability)'
+                  repositoryImageTagMutabilityExclusionFilter:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        filter:
+                          type: string
+                        filterType:
+                          type: string
+                      required:
+                      - filter
+                      - filterType
+                    description: 'Configuration block that defines filters to specify which image tags can override the default tag
+                      mutability setting. Only applicable when image_tag_mutability is set to IMMUTABLE_WITH_EXCLUSION or MUTABLE_WITH_EXCLUSION.
+                      (TF: repository_image_tag_mutability_exclusion_filter)'
+                  repositoryKmsKey:
+                    type: string
+                    description: 'The ARN of the KMS key to use when encryption_type is `KMS`. If not specified, uses the default AWS
+                      managed key for ECR (TF: repository_kms_key)'
+                  repositoryLambdaReadAccessArns:
+                    type: array
+                    items:
+                      type: string
+                    description: 'The ARNs of the Lambda service roles that have read access to the repository (TF: repository_lambda_read_access_arns)'
+                  repositoryLifecyclePolicy:
+                    type: string
+                    description: 'The policy document. This is a JSON formatted string. See more details about [Policy Parameters](http://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html#lifecycle_policy_parameters)
+                      in the official AWS docs (TF: repository_lifecycle_policy)'
+                  repositoryPolicy:
+                    type: string
+                    description: 'The JSON policy to apply to the repository. If not specified, uses the default policy (TF: repository_policy)'
+                  repositoryPolicyStatements:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        sid:
+                          type: string
+                        actions:
+                          type: array
+                          items:
+                            type: string
+                        notActions:
+                          type: array
+                          items:
+                            type: string
+                        effect:
+                          type: string
+                        resources:
+                          type: array
+                          items:
+                            type: string
+                        notResources:
+                          type: array
+                          items:
+                            type: string
+                        principals:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              type:
+                                type: string
+                              identifiers:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                            - type
+                            - identifiers
+                        notPrincipals:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              type:
+                                type: string
+                              identifiers:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                            - type
+                            - identifiers
+                        conditions:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              test:
+                                type: string
+                              values:
+                                type: array
+                                items:
+                                  type: string
+                              variable:
+                                type: string
+                            required:
+                            - test
+                            - values
+                            - variable
+                    description: 'A map of IAM policy [statements](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document#statement)
+                      for custom permission usage (TF: repository_policy_statements)'
+                  repositoryReadAccessArns:
+                    type: array
+                    items:
+                      type: string
+                    description: 'The ARNs of the IAM users/roles that have read access to the repository (TF: repository_read_access_arns)'
+                  repositoryReadWriteAccessArns:
+                    type: array
+                    items:
+                      type: string
+                    description: 'The ARNs of the IAM users/roles that have read/write access to the repository (TF: repository_read_write_access_arns)'
+                  repositoryType:
+                    type: string
+                    description: 'The type of repository to create. Either `public` or `private` Module default: "private". (TF: repository_type)'
+                    enum:
+                    - private
+                    - public
+                    x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: 'repositoryType is immutable (a different service: ECR vs ECR Public)'
+                required:
+                - region
+              gcp:
+                type: object
+                properties:
+                  cleanupPolicies:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        action:
+                          type: string
+                        condition:
+                          type: object
+                          properties:
+                            tagState:
+                              type: string
+                            tagPrefixes:
+                              type: array
+                              items:
+                                type: string
+                            versionNamePrefixes:
+                              type: array
+                              items:
+                                type: string
+                            packageNamePrefixes:
+                              type: array
+                              items:
+                                type: string
+                            olderThan:
+                              type: string
+                            newerThan:
+                              type: string
+                          description: 'Default: null.'
+                        mostRecentVersions:
+                          type: object
+                          properties:
+                            packageNamePrefixes:
+                              type: array
+                              items:
+                                type: string
+                            keepCount:
+                              type: number
+                          description: 'Default: null.'
+                    description: 'Cleanup policies for this repository. Cleanup policies indicate when certain package versions can
+                      be automatically deleted. Map keys are policy IDs supplied by users during policy creation. They must unique within
+                      a repository and be under 128 characters in length. (TF: cleanup_policies)'
+                  cleanupPolicyDryRun:
+                    type: boolean
+                    description: 'If true, the cleanup pipeline is prevented from deleting versions in this repository Module default:
+                      false. (TF: cleanup_policy_dry_run)'
+                  description:
+                    type: string
+                    description: 'The user-provided description of the repository (TF: description)'
+                  dockerConfig:
+                    type: object
+                    properties:
+                      immutableTags:
+                        type: boolean
+                    description: 'Docker repository config contains repository level configuration for the repositories of docker type
+                      (TF: docker_config)'
+                  format:
+                    type: string
+                    description: 'Package format: DOCKER (default here: a Registry is a container registry; the module has no default),
+                      MAVEN, NPM, PYTHON, APT, YUM, GO, KFP, GENERIC. (TF: format)'
+                    x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: format is immutable (GCP replaces the repository)
+                  kmsKeyName:
+                    type: string
+                    description: "The Cloud KMS resource name of the customer managed encryption key that\u2019s used to encrypt the\
+                      \ contents of the Repository. Has the form: projects/my-project/locations/my-region/keyRings/my-kr/cryptoKeys/my-key.\
+                      \ This value may not be changed after the Repository has been created (TF: kms_key_name)"
+                  location:
+                    type: string
+                    description: 'The name of the location this repository is located in (TF: location)'
+                    x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: location is immutable (GCP replaces the repository)
+                  mavenConfig:
+                    type: object
+                    properties:
+                      allowSnapshotOverwrites:
+                        type: boolean
+                      versionPolicy:
+                        type: string
+                    description: 'MavenRepositoryConfig is maven related repository details. Provides additional configuration details
+                      for repositories of the maven format type. (TF: maven_config)'
+                  members:
+                    type: object
+                    properties:
+                      readers:
+                        type: array
+                        items:
+                          type: string
+                      writers:
+                        type: array
+                        items:
+                          type: string
+                    description: 'Artifact Registry Reader and Writer roles for Users/SAs. Key names must be readers and/or writers
+                      (TF: members) readers get roles/artifactregistry.reader, writers roles/artifactregistry.writer.'
+                  mode:
+                    type: string
+                    description: 'The mode configures the repository to serve artifacts from different sources. Default value is STANDARD_REPOSITORY.
+                      Possible values are: STANDARD_REPOSITORY, VIRTUAL_REPOSITORY, REMOTE_REPOSITORY Module default: "STANDARD_REPOSITORY".
+                      (TF: mode)'
+                    x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: mode is immutable (GCP replaces the repository)
+                  remoteRepositoryConfig:
+                    type: object
+                    properties:
+                      description:
+                        type: string
+                      disableUpstreamValidation:
+                        type: boolean
+                        description: 'Default: true.'
+                      upstreamCredentials:
+                        type: object
+                        properties:
+                          username:
+                            type: string
+                          passwordSecretVersion:
+                            type: string
+                        required:
+                        - username
+                        - passwordSecretVersion
+                        description: 'Default: null.'
+                      aptRepository:
+                        type: object
+                        properties:
+                          publicRepository:
+                            type: object
+                            properties:
+                              repositoryBase:
+                                type: string
+                              repositoryPath:
+                                type: string
+                            required:
+                            - repositoryBase
+                            - repositoryPath
+                            description: 'Default: null.'
+                        description: 'Default: null.'
+                      dockerRepository:
+                        type: object
+                        properties:
+                          publicRepository:
+                            type: string
+                          customRepository:
+                            type: object
+                            properties:
+                              uri:
+                                type: string
+                            required:
+                            - uri
+                            description: 'Default: null.'
+                        description: 'Default: null.'
+                      mavenRepository:
+                        type: object
+                        properties:
+                          publicRepository:
+                            type: string
+                          customRepository:
+                            type: object
+                            properties:
+                              uri:
+                                type: string
+                            required:
+                            - uri
+                            description: 'Default: null.'
+                        description: 'Default: null.'
+                      npmRepository:
+                        type: object
+                        properties:
+                          publicRepository:
+                            type: string
+                          customRepository:
+                            type: object
+                            properties:
+                              uri:
+                                type: string
+                            required:
+                            - uri
+                            description: 'Default: null.'
+                        description: 'Default: null.'
+                      pythonRepository:
+                        type: object
+                        properties:
+                          publicRepository:
+                            type: string
+                          customRepository:
+                            type: object
+                            properties:
+                              uri:
+                                type: string
+                            required:
+                            - uri
+                            description: 'Default: null.'
+                        description: 'Default: null.'
+                      yumRepository:
+                        type: object
+                        properties:
+                          publicRepository:
+                            type: object
+                            properties:
+                              repositoryBase:
+                                type: string
+                              repositoryPath:
+                                type: string
+                            required:
+                            - repositoryBase
+                            - repositoryPath
+                            description: 'Default: null.'
+                        description: 'Default: null.'
+                    description: 'Configuration specific for a Remote Repository. (TF: remote_repository_config)'
+                  virtualRepositoryConfig:
+                    type: object
+                    properties:
+                      upstreamPolicies:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            repository:
+                              type: string
+                            priority:
+                              type: number
+                          required:
+                          - id
+                          - repository
+                          - priority
+                        description: 'Default: null.'
+                    description: 'Configuration specific for a Virtual Repository. (TF: virtual_repository_config)'
+                required:
+                - location
+          status:
+            type: object
+            properties:
+              message:
+                type: string
+              aws:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: The reference module's outputs (aws).
+              guardrails:
+                type: object
+                description: Guardrails applied and exceptions used (audit).
+                x-kubernetes-preserve-unknown-fields: true
+              gcp:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: The reference module's outputs (gcp).

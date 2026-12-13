@@ -1,0 +1,17 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: registries.platform.zcentric.com
+spec:
+  compositeTypeRef:
+    apiVersion: platform.zcentric.com/v1alpha1
+    kind: Registry
+  mode: Pipeline
+  pipeline:
+  - step: compose
+    functionRef:
+      name: function-pythonic
+    input:
+      apiVersion: pythonic.fn.crossplane.io/v1alpha1
+      kind: Composite
+      composite: registry.xrds.registry.Registry
