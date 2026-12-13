@@ -1,0 +1,86 @@
+# Activates only the managed resource types the registry's compositions create (Crossplane 2.x safe-start).
+# Install Crossplane with --set provider.defaultActivations={} so nothing else is activated: every active
+# type costs provider memory (one controller each), and activation can't be undone.
+# When an XRD starts composing a new kind, add it here (lambda/ecrpublic are listed for when those providers
+# are installed). Regenerate: see README.md.
+apiVersion: apiextensions.crossplane.io/v1alpha1
+kind: ManagedResourceActivationPolicy
+metadata:
+  name: xrd-registry
+spec:
+  activate:
+  - accesspoints.efs.aws.m.upbound.io
+  - backuppolicies.efs.aws.m.upbound.io
+  - bucketabacs.s3.aws.m.upbound.io
+  - bucketaccelerateconfigurations.s3.aws.m.upbound.io
+  - bucketacls.s3.aws.m.upbound.io
+  - bucketanalyticsconfigurations.s3.aws.m.upbound.io
+  - bucketcorsconfigurations.s3.aws.m.upbound.io
+  - bucketintelligenttieringconfigurations.s3.aws.m.upbound.io
+  - bucketinventories.s3.aws.m.upbound.io
+  - bucketlifecycleconfigurations.s3.aws.m.upbound.io
+  - bucketloggings.s3.aws.m.upbound.io
+  - bucketmetrics.s3.aws.m.upbound.io
+  - bucketnotifications.s3.aws.m.upbound.io
+  - bucketobjectlockconfigurations.s3.aws.m.upbound.io
+  - bucketownershipcontrols.s3.aws.m.upbound.io
+  - bucketpolicies.s3.aws.m.upbound.io
+  - bucketpublicaccessblocks.s3.aws.m.upbound.io
+  - bucketreplicationconfigurations.s3.aws.m.upbound.io
+  - bucketrequestpaymentconfigurations.s3.aws.m.upbound.io
+  - buckets.s3.aws.m.upbound.io
+  - bucketserversideencryptionconfigurations.s3.aws.m.upbound.io
+  - bucketversionings.s3.aws.m.upbound.io
+  - bucketwebsiteconfigurations.s3.aws.m.upbound.io
+  - certificates.acm.aws.m.upbound.io
+  - certificatevalidations.acm.aws.m.upbound.io
+  - clusteractivitystreams.rds.aws.m.upbound.io
+  - clusterendpoints.rds.aws.m.upbound.io
+  - clusterinstances.rds.aws.m.upbound.io
+  - clusterparametergroups.rds.aws.m.upbound.io
+  - clusterroleassociations.rds.aws.m.upbound.io
+  - clusters.elasticache.aws.m.upbound.io
+  - clusters.rds.aws.m.upbound.io
+  - delegationsets.route53.aws.m.upbound.io
+  - directorybuckets.s3.aws.m.upbound.io
+  - filesystempolicies.efs.aws.m.upbound.io
+  - filesystems.efs.aws.m.upbound.io
+  - globalreplicationgroups.elasticache.aws.m.upbound.io
+  - groups.cloudwatchlogs.aws.m.upbound.io
+  - instanceroleassociations.rds.aws.m.upbound.io
+  - instances.ec2.aws.m.upbound.io
+  - instances.rds.aws.m.upbound.io
+  - lifecyclepolicies.ecr.aws.m.upbound.io
+  - mounttargets.efs.aws.m.upbound.io
+  - optiongroups.rds.aws.m.upbound.io
+  - parametergroups.elasticache.aws.m.upbound.io
+  - parametergroups.rds.aws.m.upbound.io
+  - policies.appautoscaling.aws.m.upbound.io
+  - queuepolicies.sqs.aws.m.upbound.io
+  - queueredriveallowpolicies.sqs.aws.m.upbound.io
+  - queueredrivepolicies.sqs.aws.m.upbound.io
+  - queues.sqs.aws.m.upbound.io
+  - records.route53.aws.m.upbound.io
+  - replicationconfigurations.ecr.aws.m.upbound.io
+  - replicationconfigurations.efs.aws.m.upbound.io
+  - replicationgroups.elasticache.aws.m.upbound.io
+  - repositories.ecr.aws.m.upbound.io
+  - repositorypolicies.ecr.aws.m.upbound.io
+  - resourcepolicies.cloudwatchlogs.aws.m.upbound.io
+  - resourcepolicies.dynamodb.aws.m.upbound.io
+  - secretrotations.secretsmanager.aws.m.upbound.io
+  - secrets.secretsmanager.aws.m.upbound.io
+  - securitygroupegressrules.ec2.aws.m.upbound.io
+  - securitygroupingressrules.ec2.aws.m.upbound.io
+  - securitygroups.ec2.aws.m.upbound.io
+  - subnetgroups.elasticache.aws.m.upbound.io
+  - subnetgroups.rds.aws.m.upbound.io
+  - tables.dynamodb.aws.m.upbound.io
+  - targets.appautoscaling.aws.m.upbound.io
+  - topicpolicies.sns.aws.m.upbound.io
+  - topics.sns.aws.m.upbound.io
+  - topicsubscriptions.sns.aws.m.upbound.io
+  - users.elasticache.aws.m.upbound.io
+  - permissions.lambda.aws.m.upbound.io
+  - repositories.ecrpublic.aws.m.upbound.io
+  - repositorypolicies.ecrpublic.aws.m.upbound.io

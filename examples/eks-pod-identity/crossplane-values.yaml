@@ -1,0 +1,5 @@
+# helm upgrade --install crossplane crossplane-stable/crossplane --version 2.5.0 -n crossplane-system -f crossplane-values.yaml
+# Activate no managed resource types by default; activation.yaml activates only what the registry uses.
+# (Use a values file: --set 'provider.defaultActivations={}' renders [""], not an empty list.)
+provider:
+  defaultActivations: []

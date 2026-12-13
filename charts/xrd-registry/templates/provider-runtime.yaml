@@ -1,0 +1,27 @@
+{{- with .Values.providers.aws.runtimeConfig }}
+{{- if .create }}
+# Every AWS provider references this (Provider spec.runtimeConfigRef.name) and runs as one ServiceAccount,
+# so a single IRSA / Pod Identity binding covers them all.
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: {{ .name }}
+spec:
+  {{- if .resources }}
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          containers:
+          - name: package-runtime
+            resources: {{- toYaml .resources | nindent 14 }}
+  {{- end }}
+  serviceAccountTemplate:
+    metadata:
+      name: {{ .serviceAccountName }}
+      {{- with .serviceAccountAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- end }}
