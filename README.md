@@ -9,7 +9,7 @@ cross-cloud spec in your Helm chart, platform policy enforced underneath.
 ## XRDs
 
 | Kind | Clouds | Type |
-|------|--------|------|------|
+|------|--------|------|
 | [Bucket](xrds/bucket/README.md) | aws | resource |
 | [Cache](xrds/cache/README.md) | aws, gcp | resource (needs a NetworkLookup) |
 | [Queue](xrds/queue/README.md) | aws, gcp | resource |
