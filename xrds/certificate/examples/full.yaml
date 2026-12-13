@@ -1,0 +1,30 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Certificate
+metadata:
+  name: web
+  namespace: default
+spec:
+  name: example-web
+  provider: aws
+  domainName: example.com
+  subjectAlternativeNames:
+  - '*.example.com'                  # same validation record as example.com
+  - api.example.org                  # another zone: aws.zones
+  validationMethod: DNS
+  dnsZone: Z0123456789ABCDEFGHIJ
+  tags:
+    team: web
+  deletionPolicy: Delete
+  writeConnectionSecretToRef:
+    name: web-certificate
+  aws:
+    region: us-east-1
+    keyAlgorithm: EC_prime256v1
+    certificateTransparencyLoggingPreference: true
+    export: DISABLED
+    dnsTtl: 300
+    validationAllowOverwriteRecords: false
+    zones:
+      api.example.org: Z9876543210ZYXWVUTSRQ
+    validationRecordFqdns:
+    - _extra.example.com             # a record you manage elsewhere, also waited for

@@ -1,0 +1,27 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Certificate
+metadata:
+  name: web
+  namespace: default
+spec:
+  name: example-web
+  provider: gcp
+  domainName: example.com
+  subjectAlternativeNames:
+  - '*.example.com'
+  - api.example.org
+  validationMethod: DNS
+  dnsZone: example-com
+  tags:
+    team: web
+  deletionPolicy: Delete
+  gcp:
+    location: global
+    description: Web frontends
+    scope: DEFAULT
+    dnsAuthorizationType: FIXED_RECORD
+    dnsTtl: 300
+    zones:
+      api.example.org: example-org
+    dnsAuthorizations:
+    - projects/my-project/locations/global/dnsAuthorizations/shared-example-net

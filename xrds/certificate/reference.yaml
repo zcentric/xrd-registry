@@ -1,0 +1,169 @@
+# Every input of each reference module appears exactly once. See AGENTS.md "reference.yaml".
+# GCP has no official Certificate Manager module (terraform-google-modules / GoogleCloudPlatform publish none on the
+# registry; the only hits are two small community modules). The gcp block models the provider resources directly:
+# google_certificate_manager_certificate (managed), google_certificate_manager_dns_authorization and
+# google_dns_record_set for the authorization records, the way the AWS module pairs ACM with Route53. Its
+# "variables" are those resources' arguments (plus the module-style toggles the AWS block has); `name` is the
+# argument's Terraform path.
+clouds:
+  aws:
+    module: terraform-aws-modules/acm/aws
+    version: 6.3.1
+    variables:
+    - name: acm_certificate_domain_validation_options
+      status: unsupported
+      reason: only used with create_route53_records_only (records for a certificate made elsewhere)
+    - name: certificate_transparency_logging_preference
+      field: certificateTransparencyLoggingPreference
+      status: supported
+      mrField: Certificate.spec.forProvider.options.certificateTransparencyLoggingPreference (ENABLED / DISABLED)
+    - name: create_certificate
+      status: unsupported
+      reason: XR existence controls creation
+    - name: create_route53_records
+      field: createRoute53Records
+      status: supported
+      mrField: Record (created or not)
+    - name: create_route53_records_only
+      status: unsupported
+      reason: records-only mode for a certificate created elsewhere (another account/provider); XR existence controls creation
+    - name: distinct_domain_names
+      status: unsupported
+      reason: Terraform plan-time workaround (count must be known); the composition reads the certificate's domainValidationOptions
+    - name: dns_ttl
+      field: dnsTtl
+      status: supported
+      mrField: Record.spec.forProvider.ttl
+    - name: domain_name
+      field: domainName
+      status: supported
+      mrField: Certificate.spec.forProvider.domainName
+    - name: export
+      field: export
+      status: supported
+      mrField: Certificate.spec.forProvider.options.export
+    - name: key_algorithm
+      field: keyAlgorithm
+      status: supported
+      mrField: Certificate.spec.forProvider.keyAlgorithm
+    - name: private_authority_arn
+      field: privateAuthorityArn
+      status: supported
+      mrField: Certificate.spec.forProvider.certificateAuthorityArn
+    - name: putin_khuylo
+      status: unsupported
+      reason: module-wide create toggle, not a provider field; XR existence controls creation
+    - name: region
+      field: region
+      status: supported
+      mrField: Certificate.spec.forProvider.region, CertificateValidation.spec.forProvider.region
+    - name: subject_alternative_names
+      field: subjectAlternativeNames
+      status: supported
+      mrField: Certificate.spec.forProvider.subjectAlternativeNames
+    - name: tags
+      status: unsupported
+      reason: spec.tags (org tags merged by the platform)
+    - name: validate_certificate
+      field: validateCertificate
+      status: supported
+      mrField: Record + CertificateValidation (created or not)
+    - name: validation_allow_overwrite_records
+      field: validationAllowOverwriteRecords
+      status: supported
+      mrField: Record.spec.forProvider.allowOverwrite
+    - name: validation_method
+      field: validationMethod
+      status: supported
+      mrField: Certificate.spec.forProvider.validationMethod
+    - name: validation_option
+      field: validationOption
+      status: supported
+      mrField: Certificate.spec.forProvider.validationOption
+    - name: validation_record_fqdns
+      field: validationRecordFqdns
+      status: supported
+      mrField: CertificateValidation.spec.forProvider.validationRecordFqdns
+    - name: validation_timeout
+      status: unsupported
+      reason: Terraform-only timeout (Crossplane keeps reconciling; the XR is not Ready until validation completes)
+    - name: wait_for_validation
+      field: waitForValidation
+      status: supported
+      mrField: CertificateValidation (created or not)
+    - name: zone_id
+      field: zoneId
+      status: supported
+      mrField: Record.spec.forProvider.zoneId
+    - name: zones
+      field: zones
+      status: supported
+      mrField: Record.spec.forProvider.zoneId (per validation domain)
+  gcp:
+    module: none (provider resources google_certificate_manager_certificate, google_certificate_manager_dns_authorization, google_dns_record_set)
+    version: provider-gcp v3.2.0 (certificatemanager.gcp.m.upbound.io, dns.gcp.m.upbound.io)
+    variables:
+    - name: google_certificate_manager_certificate.name
+      status: unsupported
+      reason: spec.name names the certificate
+    - name: google_certificate_manager_certificate.project
+      status: unsupported
+      reason: the provider's project (registry setting gcpProject), like the AWS account
+    - name: google_certificate_manager_certificate.labels
+      status: unsupported
+      reason: spec.tags (org labels merged by the platform)
+    - name: google_certificate_manager_certificate.location
+      field: location
+      status: supported
+      mrField: Certificate.spec.forProvider.location, DnsAuthorization.spec.forProvider.location
+    - name: google_certificate_manager_certificate.description
+      field: description
+      status: supported
+      mrField: Certificate.spec.forProvider.description
+    - name: google_certificate_manager_certificate.scope
+      field: scope
+      status: supported
+      mrField: Certificate.spec.forProvider.scope
+    - name: google_certificate_manager_certificate.managed.domains
+      field: domains
+      status: supported
+      mrField: Certificate.spec.forProvider.managed.domains
+    - name: google_certificate_manager_certificate.managed.dns_authorizations
+      field: dnsAuthorizations
+      status: supported
+      mrField: Certificate.spec.forProvider.managed.dnsAuthorizations (added to the ones the XR creates)
+    - name: google_certificate_manager_certificate.managed.issuance_config
+      field: issuanceConfig
+      status: supported
+      mrField: Certificate.spec.forProvider.managed.issuanceConfig
+    - name: google_certificate_manager_certificate.self_managed
+      status: unsupported
+      reason: a self-managed certificate needs its private key in the spec; secrets never go in an XR spec
+    - name: validation_method (modelled, like the AWS module's)
+      field: validationMethod
+      status: supported
+      mrField: DnsAuthorization per domain (DNS) or none (LOAD_BALANCER, Google's default)
+    - name: create_dns_authorizations (modelled)
+      field: createDnsAuthorizations
+      status: supported
+      mrField: DnsAuthorization (created or not)
+    - name: google_certificate_manager_dns_authorization.type
+      field: dnsAuthorizationType
+      status: supported
+      mrField: DnsAuthorization.spec.forProvider.type
+    - name: create_dns_records (modelled, like create_route53_records)
+      field: createDnsRecords
+      status: supported
+      mrField: RecordSet (created or not)
+    - name: google_dns_record_set.managed_zone
+      field: managedZone
+      status: supported
+      mrField: RecordSet.spec.forProvider.managedZone
+    - name: zones (modelled, like the AWS module's)
+      field: zones
+      status: supported
+      mrField: RecordSet.spec.forProvider.managedZone (per authorized domain)
+    - name: google_dns_record_set.ttl
+      field: dnsTtl
+      status: supported
+      mrField: RecordSet.spec.forProvider.ttl

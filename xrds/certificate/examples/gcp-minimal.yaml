@@ -1,0 +1,12 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Certificate
+metadata:
+  name: web
+  namespace: default
+spec:
+  name: example-web
+  provider: gcp
+  domainName: app.example.com
+  validationMethod: DNS
+  dnsZone: example-com               # Cloud DNS managed zone for example.com
+  gcp: {}

@@ -1,0 +1,13 @@
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Certificate
+metadata:
+  name: web
+  namespace: default
+spec:
+  name: example-web
+  provider: aws
+  domainName: app.example.com
+  validationMethod: DNS
+  dnsZone: Z0123456789ABCDEFGHIJ     # Route53 hosted zone for example.com
+  aws:
+    region: us-east-1

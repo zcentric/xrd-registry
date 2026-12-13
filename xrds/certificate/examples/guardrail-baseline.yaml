@@ -1,0 +1,27 @@
+# Suggested baseline for Certificate. A starting point for the platform team; not installed by the chart.
+apiVersion: platform.zcentric.com/v1alpha1
+kind: Guardrail
+metadata:
+  name: certificate-baseline
+spec:
+  target:
+    kind: Certificate
+  locked:
+    # ownership proven by DNS records the platform can see and audit, renewed automatically (no email loops)
+    validationMethod: DNS
+    aws:
+      # certificates show up in public CT logs, so mis-issuance for your domains can be detected
+      certificateTransparencyLoggingPreference: true
+      # the private key never leaves ACM
+      export: DISABLED
+  defaults:
+    aws:
+      # ECDSA P-256: smaller and faster than RSA_2048 (the ACM default); set RSA_2048 for very old clients
+      keyAlgorithm: EC_prime256v1
+  forbidden:
+    # keys below 2048-bit RSA
+    aws.keyAlgorithm: [RSA_1024]
+  deletionPolicy:
+    allowed: [Retain, Delete]
+    default: Retain
+  exceptions: []
