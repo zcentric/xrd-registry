@@ -1,0 +1,8 @@
+# helm upgrade --install xrd-registry charts/xrd-registry -n crossplane-system -f examples/eks-pod-identity/values.yaml
+# The function pod's ServiceAccount is crossplane-system/function-pythonic; Pod Identity needs no
+# annotation, only the association (see README.md). Lookups use it through boto3's default chain.
+aws:
+  accountId: "123456789012"   # your account id; used by features that put the account id in a policy
+  partition: aws
+function:
+  serviceAccountAnnotations: {}

@@ -1,0 +1,8 @@
+# Crossplane works in the account it runs in: credentials come from EKS Pod Identity.
+apiVersion: aws.m.upbound.io/v1beta1
+kind: ClusterProviderConfig
+metadata:
+  name: default
+spec:
+  credentials:
+    source: PodIdentity
