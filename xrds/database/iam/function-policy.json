@@ -1,0 +1,97 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadUpgradeState",
+      "Effect": "Allow",
+      "Action": [
+        "rds:DescribeBlueGreenDeployments",
+        "rds:DescribeDBClusters"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "BlueGreenFromTaggedClusters",
+      "Effect": "Allow",
+      "Action": "rds:CreateBlueGreenDeployment",
+      "Resource": "arn:aws:rds:*:*:cluster:*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "TagNewBlueGreenDeployments",
+      "Effect": "Allow",
+      "Action": [
+        "rds:CreateBlueGreenDeployment",
+        "rds:AddTagsToResource"
+      ],
+      "Resource": "arn:aws:rds:*:*:deployment:*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "RunTaggedBlueGreenDeployments",
+      "Effect": "Allow",
+      "Action": [
+        "rds:SwitchoverBlueGreenDeployment",
+        "rds:DeleteBlueGreenDeployment"
+      ],
+      "Resource": "arn:aws:rds:*:*:deployment:*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "RdsBlueGreenGreenCopy",
+      "Effect": "Allow",
+      "Action": [
+        "rds:CreateDBCluster",
+        "rds:CreateDBInstance",
+        "rds:CreateDBClusterEndpoint",
+        "rds:AddTagsToResource",
+        "rds:ModifyDBCluster",
+        "rds:PromoteReadReplicaDBCluster"
+      ],
+      "Resource": [
+        "arn:aws:rds:*:*:cluster:*",
+        "arn:aws:rds:*:*:db:*",
+        "arn:aws:rds:*:*:cluster-endpoint:*",
+        "arn:aws:rds:*:*:cluster-pg:*",
+        "arn:aws:rds:*:*:pg:*",
+        "arn:aws:rds:*:*:subgrp:*"
+      ]
+    },
+    {
+      "Sid": "DeleteTaggedOldClusters",
+      "Effect": "Allow",
+      "Action": [
+        "rds:ModifyDBCluster",
+        "rds:DeleteDBCluster",
+        "rds:DeleteDBInstance"
+      ],
+      "Resource": [
+        "arn:aws:rds:*:*:cluster:*",
+        "arn:aws:rds:*:*:db:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/managed-by": "crossplane"
+        }
+      }
+    },
+    {
+      "Sid": "RdsFinalSnapshotOfOldCluster",
+      "Effect": "Allow",
+      "Action": "rds:DeleteDBCluster",
+      "Resource": "arn:aws:rds:*:*:cluster-snapshot:*"
+    }
+  ]
+}

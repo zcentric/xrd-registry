@@ -779,6 +779,57 @@ protection off, then delete the XR. With Helm: `helm upgrade` with the new value
 The credentials Secret is not a cloud resource: it is deleted with the XR even under `Retain`. Copy it first if
 the database outlives the XR, or reset the password afterwards.
 
+## Engine upgrades (AWS)
+
+Raising `engineVersion` (or `aws.<block>.engineVersion`) on AWS does not upgrade at once: the MRs stay on the
+version the database runs until the maintenance window (`spec.maintenanceWindow`, or the one AWS assigned).
+A new database is created on the version given; lowering the version is passed through as before.
+
+| | RDS instance | Aurora |
+|---|---|---|
+| How | in place | `aws.aurora.upgrade.strategy`: `BlueGreen` (default) or `InPlace` |
+| Before the window | `status.aws.upgrade.state: Waiting` | BlueGreen: the green copy on the new version is created at once (`Preparing`, then `Ready`) |
+| In the window | the MRs get the new version with `applyImmediately` (`Upgrading`); kept after the window until AWS runs it | BlueGreen: switchover (`Upgrading`, about a minute of writes paused); InPlace: as RDS |
+| After | `Done` | BlueGreen: the deployment record is deleted, the old cluster `<name>-old<n>` handled per `upgrade.oldCluster` |
+
+- `applyImmediately: true` skips the wait (the provider upgrades on the next reconcile).
+- A major version (16 → 17, 8.0 → 8.4) in place needs `allowMajorVersionUpgrade: true`; without it the upgrade
+  doesn't start and `status.aws.upgrade.state` is `Failed`. Blue/green doesn't need it.
+- Parameter / option groups have a fixed family, so a major upgrade creates new ones named `<name>-<family>`
+  (`example-orders-postgres17`) next to the old ones; the old ones are deleted once nothing uses them. For Aurora,
+  change `clusterParameterGroup.family` / `dbParameterGroup.family` together with the version: the new groups are
+  the green copy's groups.
+- Aurora blue/green needs logical replication on the source: a custom `clusterParameterGroup` with
+  `rds.logical_replication: 1` (PostgreSQL) or `binlog_format` (MySQL), applied (rebooted) before the upgrade.
+  Without it AWS refuses the deployment and the state is `Failed` with AWS's reason.
+
+```yaml
+spec:
+  engineVersion: "17.4"           # was 16.4
+  maintenanceWindow: { day: sunday, startTime: "05:00" }
+  aws:
+    aurora:
+      clusterParameterGroup:
+        family: aurora-postgresql17   # was aurora-postgresql16
+        parameters:
+        - { name: rds.logical_replication, value: "1", applyMethod: pending-reboot }
+      upgrade:
+        strategy: BlueGreen       # default; InPlace upgrades the cluster itself (downtime)
+        oldCluster: Expire        # Delete | Keep | Expire (default)
+        keepFor: 7d               # Expire only; default 7d
+```
+
+`upgrade.oldCluster` — after a switchover AWS keeps the old cluster (read-only, billed) as `<name>-old1`:
+
+| Value | What happens |
+|-------|--------------|
+| `Delete` | deleted right after the switchover |
+| `Expire` (default) | kept `keepFor` (default `7d`) as a fallback, then deleted |
+| `Keep` | left running and no longer tracked: delete it yourself. Its parameter groups stay, observe-only |
+
+The old cluster is deleted with a final snapshot (`final-<name>-old1-<date>`), without one under
+`deletionPolicy: Force`.
+
 ## Status
 
 | Field | Description |
@@ -789,4 +840,5 @@ the database outlives the XR, or reset the password afterwards.
 | `status.aws.dbInstance*` | RDS instance outputs: `dbInstanceAddress`, `dbInstanceArn`, `dbInstanceEndpoint`, `dbInstanceIdentifier`, `dbInstanceResourceId`, `dbInstanceStatus`, `dbInstanceMasterUserSecretArn`, … |
 | `status.aws.cluster*` | Aurora outputs: `clusterArn`, `clusterEndpoint`, `clusterReaderEndpoint`, `clusterInstances.<key>`, `clusterMasterUserSecretArn`, `securityGroupId`, … |
 | `status.gcp.*` | `instanceName`, `instanceConnectionName`, `instanceSelfLink`, `privateIpAddress`, `publicIpAddress`, `instanceServiceAccountEmailAddress`, `replicas.<name>` |
+| `status.aws.upgrade` | Engine upgrade: `from`, `to`, `strategy`, `state` (`Waiting`, `Preparing`, `Ready`, `Upgrading`, `Done`, `Failed`), `since`, `window`, `message`, `blueGreenId`, `oldCluster` (`name`, `policy`, `state` `Retained`/`Deleting`/`Deleted`/`Kept`, `deleteAfter`) |
 | `status.guardrails` | Guardrails applied and exceptions used |

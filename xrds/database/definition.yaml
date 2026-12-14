@@ -1261,6 +1261,35 @@ spec:
                           type: string
                         description: 'List of VPC security groups to associate to the cluster in addition to the security group created
                           (TF: vpc_security_group_ids)'
+                      upgrade:
+                        type: object
+                        description: 'Registry field (not a module input): how a raised engineVersion is applied. It waits for the
+                          maintenance window unless applyImmediately is true.'
+                        x-kubernetes-validations:
+                        - rule: '!has(self.keepFor) || !has(self.oldCluster) || self.oldCluster == ''Expire'''
+                          message: upgrade.keepFor is for oldCluster Expire
+                        properties:
+                          strategy:
+                            type: string
+                            enum:
+                            - BlueGreen
+                            - InPlace
+                            description: 'BlueGreen (default): a green copy on the new version is created at once and switched over
+                              in the maintenance window (Aurora PostgreSQL needs rds.logical_replication=1, Aurora MySQL binlog_format,
+                              in a custom cluster parameter group). InPlace: the cluster is upgraded in the window (downtime).'
+                          oldCluster:
+                            type: string
+                            enum:
+                            - Delete
+                            - Keep
+                            - Expire
+                            description: 'After a blue/green switchover AWS keeps the old cluster as <name>-old<n>. Delete: deleted
+                              at once. Keep: left running and no longer tracked (delete it yourself). Expire (default): deleted after
+                              keepFor. A final snapshot is taken unless deletionPolicy is Force.'
+                          keepFor:
+                            type: string
+                            pattern: '^[1-9][0-9]*[hd]$'
+                            description: 'oldCluster Expire: how long the old cluster stays, e.g. 48h or 7d. Default 7d.'
                     description: 'Aurora cluster (spec.aurora: true): every input of terraform-aws-modules/rds-aurora/aws 10.4.2.'
               gcp:
                 type: object

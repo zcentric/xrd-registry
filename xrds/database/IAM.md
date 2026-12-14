@@ -67,6 +67,26 @@ read the secret at `DATABASE_PASSWORD_SECRET_ARN` instead, and need `secretsmana
 `kms:Decrypt` with a customer key). IAM database authentication (`iamDatabaseAuthenticationEnabled`, GCP
 `iamUsers`) needs `rds-db:connect` / `roles/cloudsql.instanceUser` + `roles/cloudsql.client` on the app's own role.
 
-## Function permissions
+## Function permissions: [iam/function-policy.json](iam/function-policy.json)
 
-None: the function makes no cloud calls for Database.
+Only for AWS engine upgrades (USAGE.md "Engine upgrades"). The provider has no Aurora blue/green, so the function
+creates, switches over and deletes the blue/green deployment and deletes the old cluster itself, with the function
+pod's role (`function.serviceAccountAnnotations`). In-place upgrades of RDS instances need none of it: the provider
+applies them.
+
+| Sid | Allows | Scope |
+|-----|--------|-------|
+| `ReadUpgradeState` | `rds:DescribeBlueGreenDeployments`, `rds:DescribeDBClusters` | unscoped read |
+| `BlueGreenFromTaggedClusters` | `rds:CreateBlueGreenDeployment` on the source cluster | only clusters tagged `managed-by=crossplane` |
+| `TagNewBlueGreenDeployments` | `rds:CreateBlueGreenDeployment`, `rds:AddTagsToResource` on the new deployment | only with `managed-by=crossplane` in the request (the function passes the XR's tags) |
+| `RunTaggedBlueGreenDeployments` | `rds:SwitchoverBlueGreenDeployment`, `rds:DeleteBlueGreenDeployment` | only deployments tagged `managed-by=crossplane` |
+| `RdsBlueGreenGreenCopy` | `rds:CreateDBCluster`, `CreateDBInstance`, `CreateDBClusterEndpoint`, `AddTagsToResource`, `ModifyDBCluster`, `PromoteReadReplicaDBCluster` | **unscoped**: RDS creates, renames and promotes the green copy under internal names with the caller's permissions, so neither names nor tags can scope it (AWS's blue/green IAM docs say the same) |
+| `DeleteTaggedOldClusters` | `rds:ModifyDBCluster` (deletion protection off), `DeleteDBCluster`, `DeleteDBInstance` | only clusters / instances tagged `managed-by=crossplane` (the old cluster keeps its tags) |
+| `RdsFinalSnapshotOfOldCluster` | `rds:DeleteDBCluster` on the final snapshot | unscoped: the snapshot does not exist before the delete |
+
+`RdsBlueGreenGreenCopy` lets a compromised function pod create or modify any RDS cluster in the account. Drop it
+(and the two blue/green statements) and set `upgrade.strategy: InPlace` everywhere if that is not acceptable; an
+SCP denying `rds:CreateDBCluster` without the `managed-by` request tag outside blue/green is not possible either,
+since RDS doesn't mark those calls.
+
+Without these permissions the XR stays Ready and `status.aws.upgrade.message` shows the AccessDenied.

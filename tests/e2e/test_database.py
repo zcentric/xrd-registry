@@ -154,3 +154,68 @@ def test_schema_rejects_bad_specs(namespace):
     assert 'engine mariadb is AWS RDS only' in rejected(database(namespace, 'ok-name', ex='gcp-minimal', engine='mariadb'))
     assert 'aws.aurora is for aurora: true' in rejected(database(namespace, 'ok-name', ex='aurora', aurora=False))
     assert 'aurora is AWS only' in rejected(database(namespace, 'ok-name', engine='mariadb', aurora=True))
+
+
+# --- engine upgrades in the maintenance window (upgrade.py) -------------------------------------------------------
+
+def window(offset):
+    """spec.maintenanceWindow starting `offset` from now (UTC): -10 min puts now inside the one-hour window."""
+    import datetime
+    t = datetime.datetime.now(datetime.UTC) + offset
+    return {'day': t.strftime('%A').lower(), 'startTime': t.strftime('%H:%M')}
+
+
+def upgrade_status(ns):
+    return ((get(XR, 'd', ns) or {}).get('status', {}).get('aws') or {}).get('upgrade') or {}
+
+
+def test_instance_upgrade_waits_for_the_window(namespace, rds):
+    import datetime
+    name = f'e2e-{RUN}-up'
+    apply(database(namespace, name, deletionPolicy='Delete', maintenanceWindow=window(datetime.timedelta(days=3))))
+    ready(namespace)
+    x = database(namespace, name, deletionPolicy='Delete', maintenanceWindow=window(datetime.timedelta(days=3)),
+                 engineVersion='17.2')
+    x['spec']['aws']['instance']['allowMajorVersionUpgrade'] = True
+    apply(x)
+    wait_for(lambda: upgrade_status(namespace).get('state') == 'Waiting', what='upgrade Waiting')
+    assert instance(rds, name)['EngineVersion'].startswith('16.')
+
+    x['spec']['maintenanceWindow'] = window(-datetime.timedelta(minutes=10))
+    apply(x)
+    wait_for(lambda: upgrade_status(namespace).get('state') == 'Done', timeout=420, what='upgrade Done')
+    db = instance(rds, name)
+    assert db['EngineVersion'] == '17.2'
+    assert [g['DBParameterGroupName'] for g in db['DBParameterGroups']] == [f'{name}-postgres17']
+    kubectl('delete', XR, 'd', '-n', namespace, '--wait', '--timeout=5m')
+
+
+def test_aurora_blue_green_upgrade_deletes_the_old_cluster(namespace, vpc, rds):
+    import datetime
+    apply({'apiVersion': 'platform.zcentric.com/v1alpha1', 'kind': 'NetworkLookup',
+           'metadata': {'name': 'main', 'namespace': namespace},
+           'spec': {'provider': 'aws', 'aws': {'region': 'us-east-1', 'vpcTags': {'Name': vpc['tag']},
+                                               'subnetSuffixes': {'database': 'db'}}}})
+    ready(namespace, LOOKUP, 'main')
+    name = f'e2e-{RUN}-bg'
+    x = database(namespace, name, ex='aurora', deletionPolicy='Force', highAvailability=False,
+                 maintenanceWindow=window(-datetime.timedelta(minutes=10)))
+    x['spec']['aws']['aurora'].update({
+        'instances': {'one': {}}, 'upgrade': {'oldCluster': 'Delete'},
+        'clusterParameterGroup': {'family': 'aurora-postgresql16', 'parameters': [
+            {'name': 'rds.logical_replication', 'value': '1', 'applyMethod': 'pending-reboot'}]}})
+    apply(x)
+    ready(namespace)
+    x['spec']['engineVersion'] = '17.4'
+    x['spec']['aws']['aurora']['clusterParameterGroup']['family'] = 'aurora-postgresql17'
+    apply(x)
+    wait_for(lambda: (upgrade_status(namespace).get('oldCluster') or {}).get('state') == 'Deleted', timeout=900,
+             what='switched over and old cluster deleted')
+    st = upgrade_status(namespace)
+    assert st['state'] == 'Done' and st['strategy'] == 'BlueGreen' and st['to'] == '17.4'
+    cl = rds.describe_db_clusters(DBClusterIdentifier=name)['DBClusters'][0]
+    assert cl['EngineVersion'].startswith('17.4') and cl['DBClusterParameterGroup'] == f'{name}-aurora-postgresql17'
+    assert rds.describe_blue_green_deployments()['BlueGreenDeployments'] == [] or all(
+        b['Status'] == 'DELETING' or b['Source'].rsplit(':', 1)[-1] not in (name, st['oldCluster']['name'])
+        for b in rds.describe_blue_green_deployments()['BlueGreenDeployments'])
+    ready(namespace)

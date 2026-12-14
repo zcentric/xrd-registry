@@ -10,6 +10,7 @@ from urllib.parse import quote
 from registry.core.base import plain
 from registry.core.tags import org_tags
 
+from . import upgrade
 from .credentials import Credentials
 
 RDS = 'rds.aws.m.upbound.io/v1beta1'
@@ -162,7 +163,15 @@ def compose(c):
             c.status.message = 'Creating the credentials Secret'
             c.ready = False
             return
-    (_aurora if c.block == 'aurora' else _instance)(c, s, raw, region, name, mr, network, creds, password)
+    aurora = c.block == 'aurora'
+    engine = s.get('engine') or ('aurora-postgresql' if aurora else None)
+    plan = upgrade.Plan(c, s, aurora, 'cluster' if aurora else 'instance', lambda a, b: _major(engine, a) != _major(engine, b))
+    s['engineVersion'] = plan.version  # held at the running version while an upgrade waits (upgrade.py)
+    c.upgrade_targets, c.upgrade_ready = {}, True
+    (_aurora if aurora else _instance)(c, s, raw, region, name, mr, network, creds, password, plan)
+    rec = upgrade.act(c, plan, region, name, c.upgrade_targets, c.upgrade_ready)
+    upgrade.keep_old(c, ('cluster-parameter-group', 'db-parameter-group') if aurora else ('parameter-group', 'option-group'),
+                     plan.pending, rec)
     creds.compose()
 
 
@@ -204,7 +213,7 @@ def _publish(c, engine, s, host, port, db, user, password, reader, secret_arn, r
 
 # --- RDS instance (terraform-aws-modules/rds/aws) ---------------------------------------------------------------
 
-def _instance(c, s, raw, region, name, mr, network, creds, password):
+def _instance(c, s, raw, region, name, mr, network, creds, password, plan):
     engine = s.get('engine')
     replica = s.get('replicateSourceDb') is not None
     if not s.get('instanceClass'):
@@ -232,20 +241,22 @@ def _instance(c, s, raw, region, name, mr, network, creds, password):
 
     # parameter group (needs a family: given, or derived from engine + engineVersion)
     parameter_group = s.get('parameterGroupName')
-    fam = s.get('family') or family(engine, s.get('engineVersion'))
+    # a held upgrade keeps the running version's family; the consumer's family names the target's
+    fam = family(engine, s.get('engineVersion')) if plan.held else s.get('family') or family(engine, s.get('engineVersion'))
     if s['createDbParameterGroup'] and fam:
-        parameter_group = s.get('parameterGroupName') or name
-        mr('parameter-group', 'ParameterGroup', RDS, {
+        pg_key, parameter_group = upgrade.versioned(c, 'parameter-group', s.get('parameterGroupName') or name, 'family', fam)
+        mr(pg_key, 'ParameterGroup', RDS, {
             'description': s.get('parameterGroupDescription') or f'{parameter_group} parameter group', 'family': fam,
             'parameter': s.get('parameters'), 'skipDestroy': s.get('parameterGroupSkipDestroy')},
            tags={**(s.get('dbParameterGroupTags') or {}), 'Name': parameter_group}, external=parameter_group)
 
     # option group (not for postgres; needs the major engine version)
     option_group = s.get('optionGroupName')
-    major = s.get('majorEngineVersion') or _major(engine, s.get('engineVersion'))
+    major = _major(engine, s.get('engineVersion')) if plan.held else \
+        s.get('majorEngineVersion') or _major(engine, s.get('engineVersion'))
     if s['createDbOptionGroup'] and engine != 'postgres' and major:
-        option_group = s.get('optionGroupName') or name
-        mr('option-group', 'OptionGroup', RDS, {
+        og_key, option_group = upgrade.versioned(c, 'option-group', s.get('optionGroupName') or name, 'majorEngineVersion', major)
+        mr(og_key, 'OptionGroup', RDS, {
             'optionGroupDescription': s.get('optionGroupDescription') or f'{option_group} option group',
             'engineName': engine, 'majorEngineVersion': major, 'option': s.get('options'),
             'skipDestroy': s.get('optionGroupSkipDestroy')},
@@ -297,7 +308,7 @@ def _instance(c, s, raw, region, name, mr, network, creds, password):
 
 # --- Aurora cluster (terraform-aws-modules/rds-aurora/aws) ------------------------------------------------------
 
-def _aurora(c, s, raw, region, name, mr, network, creds, password):
+def _aurora(c, s, raw, region, name, mr, network, creds, password, plan):
     engine = s.get('engine') or 'aurora-postgresql'
     port = s.get('port') or (5432 if 'postgres' in engine else 3306)
     serverless = s['engineMode'] == 'serverless'
@@ -352,16 +363,27 @@ def _aurora(c, s, raw, region, name, mr, network, creds, password):
     def parameter_group(key, kind, pg):
         if not pg:
             return None
-        pg_name = pg.get('name') or name
-        mr(key, kind, RDS, {
+        k, pg_name = upgrade.versioned(c, key, pg.get('name') or name, 'family', pg['family'])
+        r = mr(k, kind, RDS, {
             'family': pg['family'], 'description': pg.get('description') or f'{pg["family"]} for Aurora cluster {name}',
             'parameter': [{'name': p['name'], 'value': p['value'], 'applyMethod': p.get('applyMethod')}
                           for p in pg.get('parameters') or []]}, tags={}, external=pg_name)
+        c.upgrade_ready = c.upgrade_ready and plain(r.observed.status.atProvider.id) is not None
         return pg_name
 
-    cluster_pg = parameter_group('cluster-parameter-group', 'ClusterParameterGroup', s.get('clusterParameterGroup')) \
+    # While an upgrade is held the cluster and its instances stay on the groups they use; the new family's groups are
+    # created next to them (blue/green targets) and old ones stay until the upgrade is done (upgrade.keep_old).
+    cluster_mr = upgrade.observed(c, 'cluster')
+    in_use = ((cluster_mr.get('spec') or {}).get('forProvider') or {})
+    cluster_pg_new = parameter_group('cluster-parameter-group', 'ClusterParameterGroup', s.get('clusterParameterGroup'))
+    db_pg_new = parameter_group('db-parameter-group', 'ParameterGroup', s.get('dbParameterGroup'))
+    c.upgrade_targets = {'cluster': cluster_pg_new, 'db': db_pg_new}
+    cluster_pg = (in_use.get('dbClusterParameterGroupName') if plan.held else None) or cluster_pg_new \
         or s.get('clusterParameterGroupName')
-    db_pg = parameter_group('db-parameter-group', 'ParameterGroup', s.get('dbParameterGroup'))
+    db_pg = db_pg_new
+    if plan.held and db_pg_new:
+        first = next((upgrade.observed(c, f'instance-{k}') for k in s.get('instances') or {}), {})
+        db_pg = ((first.get('spec') or {}).get('forProvider') or {}).get('dbParameterGroupName') or db_pg_new
     _log_groups(c, s, mr, 'cluster', name)
 
     primary = s['isPrimaryCluster']

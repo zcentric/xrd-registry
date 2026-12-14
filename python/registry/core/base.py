@@ -28,6 +28,7 @@ class RegistryComposite(BaseComposite):
         self.xr_name = str(self.metadata.name)
         self.xr_namespace = str(self.metadata.namespace) if self.metadata.namespace else ''
         self._waiting: list[str] = []
+        self.observe_only: set[str] = set()  # composed resource names Crossplane must never change or delete
         provider = spec.get('provider')
 
         if provider not in self.CLOUDS:
@@ -77,9 +78,9 @@ class RegistryComposite(BaseComposite):
 
         if self.OWNS_RESOURCES:
             policies = management_policies(self.deletion_policy)
-            for _, resource in self.resources:
+            for name, resource in self.resources:
                 if '.m.upbound.io/' in str(resource.apiVersion):  # namespaced provider MRs
-                    resource.spec.managementPolicies = policies
+                    resource.spec.managementPolicies = ['Observe'] if name in self.observe_only else policies
                     resource.spec.providerConfigRef = self.PROVIDER_CONFIG
 
         self.status.guardrails = {'applied': ev.applied, 'exceptions': ev.exceptions}

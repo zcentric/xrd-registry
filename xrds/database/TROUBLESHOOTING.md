@@ -31,6 +31,24 @@ $K describe <mr-kind> <mr> -n <ns>                         # provider error
 | A cluster instance waits | it names the cluster, created first; the cluster waits for its security group | normal: a few reconciles |
 | No `DATABASE_PASSWORD` in the connection Secret | `manageMasterUserPassword: true` | read the secret at `DATABASE_PASSWORD_SECRET_ARN` |
 
+## Engine upgrades
+
+`$K get database <name> -n <ns> -o jsonpath='{.status.aws.upgrade}'` shows where an upgrade is.
+
+| `state` / `message` | Cause | Fix |
+|---------------------|-------|-----|
+| `Waiting`: `upgrade to X waits for the maintenance window …` | normal: in place happens in the window | wait, move `spec.maintenanceWindow`, or set `applyImmediately: true` |
+| `Failed`: `… is a major version upgrade: set spec.aws.….allowMajorVersionUpgrade: true` | in-place major upgrade without permission | set it (or use blue/green on Aurora) |
+| `Preparing`: `waiting for the cluster and the target parameter groups` | the new family's parameter groups are being created | normal: a few reconciles |
+| `Failed`: `blue/green INVALID_CONFIGURATION: …` | AWS refused the deployment, usually logical replication / binlog off in the cluster parameter group | fix the parameter group, reboot the writer, then delete the deployment in AWS (`aws rds delete-blue-green-deployment --blue-green-deployment-identifier <status.aws.upgrade.blueGreenId>`) so the function creates a new one |
+| `Failed`: `blue/green SWITCHOVER_FAILED: …` | AWS rolled the switchover back; the old cluster is still live | read the reason in the RDS console, fix it, delete the deployment as above |
+| `message` with `AccessDenied` | the function pod's role lacks `iam/function-policy.json` | attach it (IAM.md) |
+| `Upgrading` for long after the window | AWS is still upgrading, or the upgrade failed in AWS | `$K describe` the Instance / Cluster MR and check RDS events |
+| `oldCluster.state: Deleting` stays | AWS still deleting the old instances, or a delete was refused | RDS events for `<name>-old<n>`; the message shows AWS's error |
+
+A cluster MR briefly reporting `SYNCED=False` right after a switchover is normal: the MR still asked for the old
+version for one reconcile.
+
 ## The credentials Secret
 
 `database-<metadata.name>-credentials` is the only copy of the generated passwords. Deleting it while the
@@ -51,3 +69,5 @@ USAGE.md "Deletion". With `Delete`, RDS takes a final snapshot first: deletion t
 - An RDS instance without `databaseName` fails in the emulator (`DBName must begin with a letter`): the provider
   sends an empty name, which real RDS accepts. The examples set `databaseName`.
 - Endpoints and ARNs use the emulator's host names and account `000000000000`.
+- Blue/green deployments complete in seconds and nothing is replicated: e2e checks the switchover, renamed old
+  cluster and its deletion, not data sync or downtime.

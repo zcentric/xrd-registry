@@ -116,6 +116,9 @@ UNSCOPED = {
     'ServiceLinkedRole': 'scoped by iam:AWSServiceName',
     'RdsUseReferencedResources': 'using (not changing) subnet/parameter/option groups, snapshots, the parent cluster',
     'RdsFinalSnapshot': 'the final cluster snapshot does not exist before the delete',
+    'RdsBlueGreenGreenCopy': 'RDS creates and promotes the green copy under internal names with the caller\'s permissions; '
+                             'they cannot be scoped by name or tag (Aurora blue/green upgrades, database function)',
+    'RdsFinalSnapshotOfOldCluster': 'the final snapshot of the old blue/green cluster does not exist before the delete',
     'PassDatabaseRoles': 'iam:PassRole to the monitoring / feature roles the consumer names (scoped by iam:PassedToService)',
     'RdsManagedSecret': 'RDS-managed master secrets carry RDS tags, not ours (scoped by the rds! name prefix)',
     'Route53ValidationRecords': 'Route53 records cannot be tagged and ChangeResourceRecordSets has no tag condition (scoped to CNAMEs named _*)',

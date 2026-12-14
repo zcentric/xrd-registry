@@ -53,6 +53,10 @@ Terraform-only inputs.
 Deliberate difference from the AWS modules: `manageMasterUserPassword` defaults to **false**, so the password
 reaches the app's Secret. Set it true for an RDS-managed Secrets Manager secret instead.
 
+On AWS a raised `engineVersion` waits for the maintenance window: RDS instances upgrade in place, Aurora through
+a blue/green deployment by default (`aws.aurora.upgrade`), with the old cluster deleted at once, after a set time,
+or kept. USAGE.md "Engine upgrades".
+
 ## Guardrails
 
 The platform team decides policy by deploying `Guardrail` resources (see the root README). A suggested baseline
